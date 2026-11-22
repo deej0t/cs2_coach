@@ -87,3 +87,8 @@ users/
 *.CSV
 CS2 Coach Designsystem-project/
 CS2 Coach Designsystem-project.zip
+
+# Env-Dateien mit Secrets (z.B. CLAUDE_CODE_OAUTH_TOKEN)
+.env
+.env.*
+!.env.example
