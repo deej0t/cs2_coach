@@ -361,9 +361,9 @@ function pose(a, b, f) {
 }
 
 // ── Tod sichtbar machen: Figur faellt statt zu verschwinden, Todeskamera, Treffer-/Todesrot ──
-const DEATH_FALL = 22;           // Ticks bis die Figur liegt (~0,35 s)
+const DEATH_FALL = 40;           // Ticks bis die Figur liegt (~0,6 s, beschleunigt wie ein Fall)
 const CORPSE_TICKS = 64 * 6;     // so lange bleibt sie liegen
-const DEATHCAM_TICKS = 70;       // Uebergang Ego-Sicht -> Todeskamera (~1,1 s)
+const DEATHCAM_TICKS = 90;       // Uebergang Ego-Sicht -> Todeskamera (~1,4 s)
 const TRACER_TICKS = 96;         // roter Strahl Moerder -> Opfer
 let deaths = {};                 // Spieler-Index -> {tick, by, last, kp, dir}
 let tracers = [];
@@ -388,6 +388,10 @@ function buildDeaths() {
         let dx = kp ? last[1] - kp[1] : -Math.cos(last[4] * Math.PI / 180), dy = kp ? last[2] - kp[2] : -Math.sin(last[4] * Math.PI / 180);
         const n = Math.hypot(dx, dy) || 1;
         deaths[v] = { tick: k.tick, by: by === v ? undefined : by, last, kp, dir: [dx / n, dy / n] };
+        const ring = new THREE.Mesh(new THREE.RingGeometry(14, 19, 40),
+            new THREE.MeshBasicMaterial({ color: uiColor('neg', '#F2676C'), transparent: true, opacity: 0, depthTest: false, side: THREE.DoubleSide }));
+        ring.position.set(last[1], last[2], last[3] + 2); ring.renderOrder = 4; ring.visible = false;
+        overlay.add(ring); tracers.push(ring); deaths[v].ring = ring;
         // Strahl nur im Duell (du / dein Gegner): wer hat wen getroffen
         const mo = data.moment;
         if (kp && (v === mo.me_idx || v === mo.killer_idx)) {
@@ -405,9 +409,15 @@ function buildDeaths() {
 function corpse(fig, d, t) {
     // Leiche: Haltung im Todesmoment, kippt vom Moerder weg und bleibt liegen
     const age = t - d.tick;
-    if (age < 0 || age > CORPSE_TICKS) return false;
+    if (age < 0 || age > CORPSE_TICKS) { if (d.ring) d.ring.visible = false; return false; }
     const q = pose(d.last, d.last, 0);
-    const fall = Math.min(1, age / DEATH_FALL), ease = 1 - Math.pow(1 - fall, 3);
+    const fall = Math.min(1, age / DEATH_FALL), ease = fall * fall;   // wie unter Schwerkraft
+    if (d.ring) {
+        d.ring.visible = true;
+        const pulse = Math.min(1, age / 32);
+        d.ring.scale.setScalar(1 + (1 - pulse) * 1.5);
+        d.ring.material.opacity = 0.35 + 0.6 * (1 - pulse);
+    }
     _ax.set(d.dir[0], d.dir[1], 0); _ax.crossVectors(_up, _ax).normalize();
     _q.setFromAxisAngle(_ax, ease * Math.PI * 0.47);
     _qy.setFromAxisAngle(_up, q.yaw * Math.PI / 180);
@@ -433,8 +443,9 @@ function deathCam(d, t, A, B, f) {
     let kp = d.by !== undefined ? pose(A[d.by], B[d.by], f) : null;
     if (!kp || kp.hp <= 0) kp = d.kp ? pose(d.kp, d.kp, 0) : null;
     const fwd = eye.clone().add(dirFrom(q.yaw, q.pitch).multiplyScalar(300));
-    const look = kp ? new THREE.Vector3(kp.x, kp.y, kp.z + (kp.duck ? EYE_DUCK : EYE)) : fwd.clone();
-    const target = new THREE.Vector3(q.x + d.dir[0] * 170, q.y + d.dir[1] * 170, q.z + 125);
+    const body = new THREE.Vector3(q.x, q.y, q.z + 20);
+    const look = kp ? body.clone().lerp(new THREE.Vector3(kp.x, kp.y, kp.z + (kp.duck ? EYE_DUCK : EYE)), 0.45) : body.clone();
+    const target = new THREE.Vector3(q.x + d.dir[0] * 240, q.y + d.dir[1] * 240, q.z + 175);
     const s = Math.min(1, age / DEATHCAM_TICKS), e = s * s * (3 - 2 * s);
     camera.position.copy(eye).lerp(target, e);
     camera.lookAt(fwd.lerp(look, e));
@@ -474,7 +485,7 @@ function draw() {
     let view = null;
     for (const key in figures) {
         const i = Number(key), p = pose(A[i], B[i], f), fig = figures[i];
-        if (!p || p.hp <= 0) {
+        if (!p || p.hp <= 0 || (deaths[i] && tNow >= deaths[i].tick)) {
             if (!(deaths[i] && corpse(fig, deaths[i], tNow))) {
                 fig.g.visible = false; if (fig.ray) fig.ray.visible = false;
                 if (fig.model) fig.model.root.visible = false;
@@ -521,6 +532,7 @@ function draw() {
     const deadView = !!(vd && tNow >= vd.tick);
     if (deadView) deathCam(vd, tNow, A, B, f);
     tracers.forEach(l => {
+        if (l.isMesh) return;            // Bodenringe steuert corpse()
         const age = tNow - l.userData.tick;
         l.visible = age >= 0 && age < TRACER_TICKS;
         if (l.visible) l.material.opacity = 0.95 * (1 - age / TRACER_TICKS);

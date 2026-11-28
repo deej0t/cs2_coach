@@ -72,6 +72,55 @@ async function prepare(data) {
 }
 
 const _q = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _axis = new THREE.Vector3();
+const _k0 = new THREE.Vector3(), _k1 = new THREE.Vector3(), _tip = new THREE.Vector3();
+// Grip: the clips have no hand pose, so the fingers hung open. Per joint (0 = knuckle) in radians;
+// the right index finger stays straighter (trigger), the left hand only supports.
+const GRIP = { R: { index: [0.55, 0.7, 0.4], middle: [1.0, 1.1, 0.6], ring: [1.05, 1.1, 0.6], pinky: [1.1, 1.1, 0.6] },
+               L: { index: [0.7, 0.8, 0.5], middle: [0.8, 0.9, 0.5], ring: [0.8, 0.9, 0.5], pinky: [0.8, 0.9, 0.5] } };
+
+function knuckleAxis(h) {
+    // axis across the knuckles (index -> pinky), in world space
+    h.k0.getWorldPosition(_k0); h.k1.getWorldPosition(_k1);
+    return _axis.subVectors(_k0, _k1).normalize();
+}
+
+function setupGrip(body) {
+    const fb = {};
+    body.traverse(o => { if (/^finger_(index|middle|ring|pinky|thumb)_[012]_[LR]$/.test(o.name)) fb[o.name] = o; });
+    body.updateMatrixWorld(true);
+    const hands = [];
+    for (const side of ['R', 'L']) {
+        const k0 = fb['finger_index_0_' + side], k1 = fb['finger_pinky_0_' + side], thumb = fb['finger_thumb_0_' + side];
+        if (!k0 || !k1 || !thumb) continue;
+        const h = { k0, k1, sign: 1, fingers: [] };
+        for (const f in GRIP[side]) {
+            const bones = [0, 1, 2].map(i => fb[`finger_${f}_${i}_${side}`]);
+            if (bones.some(b => !b)) continue;
+            h.fingers.push({ bones, rest: bones.map(b => b.quaternion.clone()), ang: GRIP[side][f] });
+        }
+        // direction: the one that brings the middle fingertip closer to the thumb (= toward the palm)
+        const mid = h.fingers.find(x => /middle/.test(x.bones[0].name)) || h.fingers[0];
+        if (!mid) continue;
+        const dist = sgn => {
+            rotateWorld(mid.bones[0], knuckleAxis(h).clone(), sgn * 0.8);
+            const d = mid.bones[2].getWorldPosition(_tip).distanceTo(thumb.getWorldPosition(_k0));
+            mid.bones[0].quaternion.copy(mid.rest[0]); mid.bones[0].updateMatrixWorld(true);
+            return d;
+        };
+        h.sign = dist(1) < dist(-1) ? 1 : -1;
+        hands.push(h);
+    }
+    return hands;
+}
+
+function applyGrip(hands) {
+    for (const h of hands) {
+        for (const fg of h.fingers) fg.bones.forEach((b, i) => b.quaternion.copy(fg.rest[i]));
+        h.k0.parent.updateMatrixWorld(true);
+        const ax = knuckleAxis(h).clone();
+        for (const fg of h.fingers) fg.bones.forEach((b, i) => rotateWorld(b, ax, h.sign * fg.ang[i]));
+    }
+}
 function rotateWorld(bone, axis, ang) {
     if (!bone) return;
     bone.parent.getWorldQuaternion(_pq);
@@ -103,6 +152,7 @@ class Figure {
             body.traverse(o => { if (['wpn', 'hand_R', 'spine_1', 'spine_2', 'neck_0', 'head_0'].includes(o.name)) this.bones[o.name] = o; });
             this.rest = {};
             ['spine_1', 'spine_2', 'neck_0'].forEach(n => { if (this.bones[n]) this.rest[n] = this.bones[n].quaternion.clone(); });
+            this.grip = setupGrip(body);
             this.mixer = new THREE.AnimationMixer(body);
             this.actions = {};
             this.ok = true;
@@ -190,6 +240,7 @@ class Figure {
         rotateWorld(this.bones.spine_1, _axis, ang * 0.3);
         rotateWorld(this.bones.spine_2, _axis, ang * 0.3);
         rotateWorld(this.bones.neck_0, _axis, ang * 0.4);
+        if (this.grip) applyGrip(this.grip);
     }
 }
 
