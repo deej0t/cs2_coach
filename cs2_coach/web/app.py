@@ -334,7 +334,7 @@ def create_app() -> Flask:
 
     def _resolve_steam_id() -> str:
         """Get SteamID64 from config or first export."""
-        sid = cfg.get("steam_id", "")
+        sid = load_config().get("steam_id") or cfg.get("steam_id", "")  # shown player (?als=, mate login), not admin
         if sid:
             return sid
         vault = cfg.get("obsidian_vault_path", "")
