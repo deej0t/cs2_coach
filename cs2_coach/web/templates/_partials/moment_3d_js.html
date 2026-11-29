@@ -187,8 +187,8 @@ function playerMesh(team, isFocus) {
     g.userData.body = body;
     if (isFocus) {
         // Ring am Boden: die beiden Duellanten sind sofort zu finden
-        const ring = new THREE.Mesh(new THREE.RingGeometry(26, 34, 32),
-            new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.9 }));
+        const ring = new THREE.Mesh(new THREE.RingGeometry(27, 30, 48),
+            new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.4 }));
         ring.position.z = 2;
         g.add(ring);
     }
@@ -500,6 +500,10 @@ function draw() {
         fig.g.userData.body.scale.y = p.duck ? 0.72 : 1;
         if (real) {
             fig.model.root.visible = i !== viewer;
+            const dfs = ((data.hud || {}).defuses || []).find(x => x[0] === i && tNow >= x[1] && tNow <= x[2]);
+            if (dfs) { p.wkey = ''; p.duck = true; }   // Entschaerfen: kein Clip dafuer - Waffe weg, kniend
+            if (fig.dfLabel) fig.dfLabel.visible = !!dfs && i !== viewer;
+            else if (dfs) { fig.dfLabel = label('entschärft …', uiColor('info', '#5DA9F2')); fig.dfLabel.position.z = 80; fig.g.add(fig.dfLabel); }
             if (i !== viewer) fig.model.update(p, p.vel, tNow);
         }
         _eye.set(p.x, p.y, p.z + (p.duck ? EYE_DUCK : EYE));

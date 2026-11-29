@@ -82,3 +82,20 @@ def test_story_index_roundtrip(tmp_path, monkeypatch):
     assert out[0]["trigger"] == "Bob sah dich zuerst."
     monkeypatch.setattr(mp, "CLIP_VERSION", mp.CLIP_VERSION + 1)
     assert mp.indexed_stories(cfgp, "a.json") == []
+
+
+def test_defuse_windows_from_events():
+    """Entschaerfen: Fenster je Versuch bis abort/defused; ohne Ende: 5 s mit Kit, 10 s ohne."""
+    import pandas as pd
+    from cs2_coach.web.moments_page import _defuses
+
+    class P:
+        ev = {"bomb_begindefuse": [{"tick": 1000, "user_steamid": "1", "haskit": True},
+                                   {"tick": 1500, "user_steamid": "2", "haskit": False}],
+              "bomb_abortdefuse": [{"tick": 1100, "user_steamid": "1"}], "bomb_defused": []}
+
+        def parse_event(self, name):
+            return pd.DataFrame(self.ev.get(name, []))
+    pl = [{"steamid": "1"}, {"steamid": "2"}]
+    assert _defuses(P(), pl, 900, 3000) == [[0, 1000, 1100], [1, 1500, 2140]]
+    assert _defuses(P(), pl, 1200, 3000) == [[1, 1500, 2140]]

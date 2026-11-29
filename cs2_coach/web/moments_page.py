@@ -45,7 +45,7 @@ def _me(cfg: dict, data: dict) -> str:
 
 
 # ── Szenen bauen, cachen, vorberechnen ─────────────────────────────────────
-CLIP_VERSION = 11           # erhoehen, wenn sich der Inhalt einer Szene aendert (alter Cache wird ignoriert)
+CLIP_VERSION = 12           # erhoehen, wenn sich der Inhalt einer Szene aendert (alter Cache wird ignoriert)
 CACHE_DIR = ".moments_cache"
 _warming: set[str] = set()
 _warm_lock = threading.Lock()
@@ -121,6 +121,8 @@ def build_clip(cfg: dict, cfg_path: Path, filename: str, round_num: int, tick: i
                     e = p.parse_event(ev)
                     ends += [int(x) for x in e["tick"] if int(x) > hud["bomb_tick"]] if len(e) else []
                 hud["bomb_end"] = min(ends) if ends else None
+            # Entschaerfen: [Spieler-Index, Start, Ende] - ohne Clip dafuer zeigt der Player sonst die Schusshaltung
+            hud["defuses"] = _defuses(p, replay["players"], hud["bomb_tick"], t1)
         except Exception:  # noqa: BLE001 - ohne Bombentimer
             hud["bomb_tick"] = None
         # Geblendet: aus player_blind (Dauer je Spieler). Das Tick-Feld flash_duration bleibt nach
@@ -172,6 +174,27 @@ def build_clip(cfg: dict, cfg_path: Path, filename: str, round_num: int, tick: i
         replay["nades_error"] = str(e)
     _story(replay, kind)
     return replay, 200
+
+
+def _defuses(p, players: list[dict], start: int, end: int) -> list[list[int]]:
+    """Entschaerf-Versuche im Fenster aus bomb_begindefuse bis abort/defused (fehlende Events: leer)."""
+    idx = {pl["steamid"]: i for i, pl in enumerate(players)}
+    try:
+        begin = p.parse_event("bomb_begindefuse").to_dict("records")
+        stops = []
+        for ev in ("bomb_abortdefuse", "bomb_defused"):
+            e = p.parse_event(ev)
+            stops += [(int(r["tick"]), str(r.get("user_steamid"))) for r in e.to_dict("records")] if len(e) else []
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for r in begin:
+        t0, sid = int(r["tick"]), str(r.get("user_steamid"))
+        if sid not in idx or t0 < start or t0 > end:
+            continue
+        t1 = min((t for t, s in stops if s == sid and t >= t0), default=t0 + (5 if r.get("haskit") else 10) * key_moments.TICKRATE)
+        out.append([idx[sid], t0, t1])
+    return out
 
 
 def _story(replay: dict, kind: str) -> None:
