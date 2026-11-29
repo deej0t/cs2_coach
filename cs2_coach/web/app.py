@@ -47,35 +47,10 @@ UPLOAD_FOLDER = tempfile.mkdtemp(prefix="cs2coach_")
 ALLOWED_EXTENSIONS = {".dem"}
 
 # Steam avatar cache: {steam_id: (url, timestamp)}
-_avatar_cache: dict[str, tuple[str, float]] = {}
-_AVATAR_CACHE_TTL = 3600  # 1 hour
-
-
 def _fetch_steam_avatar(steam_id: str) -> str:
-    """Fetch Steam avatar URL from community XML profile. Returns URL or empty string."""
-    if not steam_id:
-        return ""
-    # Check cache
-    if steam_id in _avatar_cache:
-        url, ts = _avatar_cache[steam_id]
-        if time.time() - ts < _AVATAR_CACHE_TTL:
-            return url
-    try:
-        req = urllib.request.Request(
-            f"https://steamcommunity.com/profiles/{steam_id}/?xml=1",
-            headers={"User-Agent": "CS2-Coach/1.0"},
-        )
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            xml = resp.read().decode("utf-8", errors="replace")
-        # Extract avatarFull URL
-        m = re.search(r"<avatarFull><!\[CDATA\[(.*?)\]\]></avatarFull>", xml)
-        if not m:
-            m = re.search(r"<avatarFull>(.*?)</avatarFull>", xml)
-        avatar_url = m.group(1) if m else _avatar_cache.get(steam_id, ("", 0))[0]  # Steam busy: keep last good one
-        _avatar_cache[steam_id] = (avatar_url, time.time() if m else time.time() - _AVATAR_CACHE_TTL + 60)  # retry in 60 s
-        return avatar_url
-    except Exception:  # no network: retry in 60 s instead of a 5 s timeout on every page
-        return _avatar_cache.setdefault(steam_id, ("", time.time() - _AVATAR_CACHE_TTL + 60))[0]
+    """Steam avatar URL or '' (memory + disk cache, see steam_avatar.py)."""
+    from .steam_avatar import avatar
+    return avatar(steam_id, CONFIG_PATH)
 
 
 _inventory_cache: dict = {}  # steam_id -> (data, timestamp)
