@@ -523,7 +523,7 @@ function draw() {
             fig.model.root.visible = i !== viewer;
             const dfs = ((data.hud || {}).defuses || []).find(x => x[0] === i && tNow >= x[1] && tNow <= x[2]);
             if (dfs) { p.wkey = ''; p.duck = true; }   // Entschaerfen: kein Clip dafuer - Waffe weg, kniend
-            fig.model.showKit(dfs && dfs[3]);
+            fig.model.showKit(!!(A[i] && A[i][18]) || !!(dfs && dfs[3]));   // Kit dabei (has_defuser), nicht erst beim Entschaerfen
             const dtext = dfs ? (dfs[3] ? 'entschärft · mit Kit' : 'entschärft · ohne Kit') : '';
             if (fig.dfLabel && fig.dfLabel.userData.text !== dtext) { fig.g.remove(fig.dfLabel); fig.dfLabel = null; }
             if (dfs && !fig.dfLabel) {
