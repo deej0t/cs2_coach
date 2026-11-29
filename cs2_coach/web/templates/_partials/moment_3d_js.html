@@ -426,6 +426,28 @@ function defuseRing(dfs, t) {
     dfText.visible = true;
 }
 
+// Draht von der Hand zur Bombe waehrend des Entschaerfens (haengt leicht durch, wie im Spiel)
+let dfWire = null;
+function defuseWire(hand) {
+    const bp = (data.hud || {}).bomb_pos;
+    if (!hand || !bp) { if (dfWire) dfWire.visible = false; return; }
+    if (!dfWire) {
+        dfWire = new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 16 }, () => new THREE.Vector3())),
+                                new THREE.LineBasicMaterial({ color: 0xC9B48A }));
+        dfWire.frustumCulled = false;
+        overlay.add(dfWire);
+    }
+    const pos = dfWire.geometry.attributes.position, end = new THREE.Vector3(bp[0], bp[1], bp[2] + 4);
+    const sag = Math.min(18, hand.distanceTo(end) * 0.25);
+    for (let k = 0; k < 16; k++) {
+        const u = k / 15;
+        pos.setXYZ(k, hand.x + (end.x - hand.x) * u, hand.y + (end.y - hand.y) * u,
+                   hand.z + (end.z - hand.z) * u - Math.sin(Math.PI * u) * sag);
+    }
+    pos.needsUpdate = true;
+    dfWire.visible = true;
+}
+
 function corpse(fig, d, t) {
     // Leiche: Haltung im Todesmoment, kippt vom Moerder weg und bleibt liegen
     const age = t - d.tick;
@@ -502,7 +524,7 @@ function draw() {
     }
     const [A, B, f] = sample(tNow);
     const viewer = mode === 'me' ? mo.me_idx : (mode === 'enemy' ? mo.killer_idx : null);
-    let activeDefuse = null;
+    let activeDefuse = null, defuseHand = null;
     let view = null;
     for (const key in figures) {
         const i = Number(key), p = pose(A[i], B[i], f), fig = figures[i];
@@ -523,7 +545,7 @@ function draw() {
             fig.model.root.visible = i !== viewer;
             const dfs = ((data.hud || {}).defuses || []).find(x => x[0] === i && tNow >= x[1] && tNow <= x[2]);
             if (dfs) { p.wkey = ''; p.duck = true; }   // Entschaerfen: kein Clip dafuer - Waffe weg, kniend
-            fig.model.showKit(!!(A[i] && A[i][18]) || !!(dfs && dfs[3]));   // Kit dabei (has_defuser), nicht erst beim Entschaerfen
+            fig.model.showKit(!!(dfs && dfs[3]));   // wie im Spiel: das Kit sieht man nur beim Entschaerfen
             const dtext = dfs ? (dfs[3] ? 'entschärft · mit Kit' : 'entschärft · ohne Kit') : '';
             if (fig.dfLabel && fig.dfLabel.userData.text !== dtext) { fig.g.remove(fig.dfLabel); fig.dfLabel = null; }
             if (dfs && !fig.dfLabel) {
@@ -532,6 +554,7 @@ function draw() {
             if (fig.dfLabel) fig.dfLabel.visible = !!dfs && i !== viewer;
             if (dfs) activeDefuse = dfs;
             if (i !== viewer) fig.model.update(p, p.vel, tNow);
+            if (dfs && i !== viewer) defuseHand = fig.model.handPos(new THREE.Vector3());
         }
         _eye.set(p.x, p.y, p.z + (p.duck ? EYE_DUCK : EYE));
         if (fig.ray) {
@@ -563,6 +586,7 @@ function draw() {
     const deadView = !!(vd && tNow >= vd.tick);
     if (deadView) deathCam(vd, tNow, A, B, f);
     defuseRing(activeDefuse, tNow);
+    defuseWire(activeDefuse ? defuseHand : null);
     tracers.forEach(l => {
         if (l.isMesh) return;            // Bodenringe steuert corpse()
         const age = tNow - l.userData.tick;

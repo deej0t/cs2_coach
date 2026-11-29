@@ -143,14 +143,8 @@ class Figure {
             body.traverse(o => {
                 if (o.isMesh) { o.frustumCulled = false; if (/firstperson|defusekit/.test(o.name)) o.visible = false; }
             });
-            this.kit = [];   // Defuse-Kit am Guertel: nur beim Entschaerfen mit Kit sichtbar (showKit)
-            body.traverse(o => {
-                if (!(o.isMesh && /defusekit/.test(o.name))) return;
-                // sits dark on the back of the belt - a faint blue glow makes it recognisable
-                o.material = o.material.clone();
-                if (o.material.emissive) { o.material.emissive.setHex(0x5DA9F2); o.material.emissiveIntensity = 0.45; }
-                this.kit.push(o);
-            });
+            this.kit = [];   // Defuse-Kit: wie im Spiel nur waehrend des Entschaerfens mit Kit sichtbar (showKit)
+            body.traverse(o => { if (o.isMesh && /defusekit/.test(o.name)) this.kit.push(o); });
             const conv = new THREE.Group();
             conv.matrixAutoUpdate = false;
             conv.matrix.copy(CONV);
@@ -181,6 +175,8 @@ class Figure {
         this.actions[name] = this.mixer.clipAction(clip);
         return this.actions[name];
     }
+
+    handPos(out) { return this.bones && this.bones.hand_R ? this.bones.hand_R.getWorldPosition(out) : null; }
 
     showKit(on) { (this.kit || []).forEach(o => { o.visible = !!on; }); }
 
