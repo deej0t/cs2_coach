@@ -187,10 +187,14 @@ class Figure {
         load(f).then(g => {
             if (this.wkey !== key) return;
             // grip into the right hand: the clips move hand_R, not wpn - otherwise the gun floats in front of it
-            let grip = false; g.scene.traverse(o => { if (o.name === 'ag1_hand_r') grip = true; });
-            const hand = grip && this.bones.hand_R;
-            this.wobj = weaponWrap(g, hand ? 'ag1_hand_r' : null);
-            (hand || this.bones.wpn).add(this.wobj);
+            // Orientation from the wpn bone (correct); position shifted each frame so the grip
+            // (ag1_hand_r) sits in hand_R - the clips move the hand, not wpn (gun floated in front of it)
+            const holder = new THREE.Group();
+            holder.add(weaponWrap(g));
+            this.bones.wpn.add(holder);
+            this.wobj = holder;
+            this.gripNode = null;
+            holder.traverse(o => { if (o.name === 'ag1_hand_r') this.gripNode = o; });
         }).catch(() => {});
     }
 
@@ -245,6 +249,20 @@ class Figure {
         rotateWorld(this.bones.spine_2, _axis, ang * 0.3);
         rotateWorld(this.bones.neck_0, _axis, ang * 0.4);
         if (this.grip) applyGrip(this.grip);
+        this.snapGrip();
+    }
+
+    snapGrip() {
+        // move the weapon holder so the weapon's grip point lands on the right hand
+        const h = this.wobj, g = this.gripNode, hand = this.bones && this.bones.hand_R;
+        if (!h || !g || !hand || !h.parent) return;
+        h.position.set(0, 0, 0);
+        h.updateMatrixWorld(true);
+        hand.getWorldPosition(_k0);
+        g.getWorldPosition(_k1);
+        const a = h.parent.worldToLocal(_k0.clone()), b = h.parent.worldToLocal(_k1.clone());
+        h.position.copy(a.sub(b));
+        h.updateMatrixWorld(true);
     }
 }
 
