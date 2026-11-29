@@ -143,6 +143,8 @@ class Figure {
             body.traverse(o => {
                 if (o.isMesh) { o.frustumCulled = false; if (/firstperson|defusekit/.test(o.name)) o.visible = false; }
             });
+            this.kit = [];   // Defuse-Kit am Guertel: nur beim Entschaerfen mit Kit sichtbar (showKit)
+            body.traverse(o => { if (o.isMesh && /defusekit/.test(o.name)) this.kit.push(o); });
             const conv = new THREE.Group();
             conv.matrixAutoUpdate = false;
             conv.matrix.copy(CONV);
@@ -173,6 +175,8 @@ class Figure {
         this.actions[name] = this.mixer.clipAction(clip);
         return this.actions[name];
     }
+
+    showKit(on) { (this.kit || []).forEach(o => { o.visible = !!on; }); }
 
     setWeapon(key) {
         if (!this.ok || key === this.wkey) return;

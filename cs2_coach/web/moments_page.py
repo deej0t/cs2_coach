@@ -45,7 +45,7 @@ def _me(cfg: dict, data: dict) -> str:
 
 
 # ── Szenen bauen, cachen, vorberechnen ─────────────────────────────────────
-CLIP_VERSION = 12           # erhoehen, wenn sich der Inhalt einer Szene aendert (alter Cache wird ignoriert)
+CLIP_VERSION = 13           # erhoehen, wenn sich der Inhalt einer Szene aendert (alter Cache wird ignoriert)
 CACHE_DIR = ".moments_cache"
 _warming: set[str] = set()
 _warm_lock = threading.Lock()
@@ -177,7 +177,7 @@ def build_clip(cfg: dict, cfg_path: Path, filename: str, round_num: int, tick: i
 
 
 def _defuses(p, players: list[dict], start: int, end: int) -> list[list[int]]:
-    """Entschaerf-Versuche im Fenster aus bomb_begindefuse bis abort/defused (fehlende Events: leer)."""
+    """Entschaerf-Versuche [Spieler, Start, Ende, Kit] aus bomb_begindefuse bis abort/defused (fehlende Events: leer)."""
     idx = {pl["steamid"]: i for i, pl in enumerate(players)}
     try:
         begin = p.parse_event("bomb_begindefuse").to_dict("records")
@@ -193,7 +193,7 @@ def _defuses(p, players: list[dict], start: int, end: int) -> list[list[int]]:
         if sid not in idx or t0 < start or t0 > end:
             continue
         t1 = min((t for t, s in stops if s == sid and t >= t0), default=t0 + (5 if r.get("haskit") else 10) * key_moments.TICKRATE)
-        out.append([idx[sid], t0, t1])
+        out.append([idx[sid], t0, t1, int(bool(r.get("haskit")))])      # 4. Feld: mit Defuse-Kit
     return out
 
 

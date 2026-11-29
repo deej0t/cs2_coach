@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-const COLORS = { self: 0x4ade80, mate: 0x60a5fa, enemy: 0xf87171, unknown: 0x9ca3af };
+const COLORS = { self: 0xF5B941, mate: 0x5DA9F2, enemy: 0xF2676C, unknown: 0x848D9E };   // Designsystem: du = Fokus
 const VFOV = 73.7;           // vertikal zu 106° horizontal bei 16:9 (CS2-Standard)
 const EYE = 64, EYE_DUCK = 46;
 const geoCache = {};
@@ -165,14 +165,15 @@ function dirFrom(yaw, pitch) {
 }
 
 function label(text, color) {
-    const c = document.createElement('canvas');
-    c.width = 256; c.height = 64;
+    const c = document.createElement('canvas'), font = 'bold 30px system-ui, sans-serif';
+    const x0 = c.getContext('2d'); x0.font = font;
+    c.width = Math.max(256, Math.ceil(x0.measureText(text).width) + 24); c.height = 64;
     const x = c.getContext('2d');
-    x.font = 'bold 30px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,0.85)'; x.strokeText(text, 128, 32);
-    x.fillStyle = '#' + color.toString(16).padStart(6, '0'); x.fillText(text, 128, 32);
+    x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,0.85)'; x.strokeText(text, c.width / 2, 32);
+    x.fillStyle = typeof color === 'number' ? '#' + color.toString(16).padStart(6, '0') : color; x.fillText(text, c.width / 2, 32);
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
-    s.scale.set(80, 20, 1);
+    s.scale.set(80 * c.width / 256, 20, 1);
     return s;
 }
 
@@ -406,6 +407,25 @@ function buildDeaths() {
     });
 }
 
+// Entschaerfen: Fortschrittsring an der Bombe (5 s mit Kit, 10 s ohne) und Restzeit darueber
+let dfRing = null, dfText = null, dfShown = '';
+function defuseRing(dfs, t) {
+    const bp = (data.hud || {}).bomb_pos;
+    if (!dfs || !bp) { if (dfRing) dfRing.visible = false; if (dfText) dfText.visible = false; return; }
+    const total = (dfs[3] ? 5 : 10) * 64, done = Math.min(1, Math.max(0, (t - dfs[1]) / total));
+    if (dfRing) { overlay.remove(dfRing); dfRing.geometry.dispose(); }
+    dfRing = new THREE.Mesh(new THREE.RingGeometry(16, 21, 48, 1, Math.PI / 2, -Math.max(0.01, done) * Math.PI * 2),
+        new THREE.MeshBasicMaterial({ color: 0x5DA9F2, side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.9 }));
+    dfRing.position.set(bp[0], bp[1], bp[2] + 3); dfRing.renderOrder = 6;
+    overlay.add(dfRing);
+    const left = Math.max(0, (total - (t - dfs[1])) / 64).toFixed(1) + ' s';
+    if (left !== dfShown) {
+        if (dfText) overlay.remove(dfText);
+        dfText = label(left, 0x5DA9F2); dfText.position.set(bp[0], bp[1], bp[2] + 40); overlay.add(dfText); dfShown = left;
+    }
+    dfText.visible = true;
+}
+
 function corpse(fig, d, t) {
     // Leiche: Haltung im Todesmoment, kippt vom Moerder weg und bleibt liegen
     const age = t - d.tick;
@@ -482,6 +502,7 @@ function draw() {
     }
     const [A, B, f] = sample(tNow);
     const viewer = mode === 'me' ? mo.me_idx : (mode === 'enemy' ? mo.killer_idx : null);
+    let activeDefuse = null;
     let view = null;
     for (const key in figures) {
         const i = Number(key), p = pose(A[i], B[i], f), fig = figures[i];
@@ -502,8 +523,14 @@ function draw() {
             fig.model.root.visible = i !== viewer;
             const dfs = ((data.hud || {}).defuses || []).find(x => x[0] === i && tNow >= x[1] && tNow <= x[2]);
             if (dfs) { p.wkey = ''; p.duck = true; }   // Entschaerfen: kein Clip dafuer - Waffe weg, kniend
+            fig.model.showKit(dfs && dfs[3]);
+            const dtext = dfs ? (dfs[3] ? 'entschärft · mit Kit' : 'entschärft · ohne Kit') : '';
+            if (fig.dfLabel && fig.dfLabel.userData.text !== dtext) { fig.g.remove(fig.dfLabel); fig.dfLabel = null; }
+            if (dfs && !fig.dfLabel) {
+                fig.dfLabel = label(dtext, 0x5DA9F2); fig.dfLabel.userData.text = dtext; fig.dfLabel.position.z = 80; fig.g.add(fig.dfLabel);
+            }
             if (fig.dfLabel) fig.dfLabel.visible = !!dfs && i !== viewer;
-            else if (dfs) { fig.dfLabel = label('entschärft …', uiColor('info', '#5DA9F2')); fig.dfLabel.position.z = 80; fig.g.add(fig.dfLabel); }
+            if (dfs) activeDefuse = dfs;
             if (i !== viewer) fig.model.update(p, p.vel, tNow);
         }
         _eye.set(p.x, p.y, p.z + (p.duck ? EYE_DUCK : EYE));
@@ -535,6 +562,7 @@ function draw() {
     const vd = viewer != null && !view ? deaths[viewer] : null;
     const deadView = !!(vd && tNow >= vd.tick);
     if (deadView) deathCam(vd, tNow, A, B, f);
+    defuseRing(activeDefuse, tNow);
     tracers.forEach(l => {
         if (l.isMesh) return;            // Bodenringe steuert corpse()
         const age = tNow - l.userData.tick;

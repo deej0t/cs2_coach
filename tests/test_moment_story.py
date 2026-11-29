@@ -97,5 +97,5 @@ def test_defuse_windows_from_events():
         def parse_event(self, name):
             return pd.DataFrame(self.ev.get(name, []))
     pl = [{"steamid": "1"}, {"steamid": "2"}]
-    assert _defuses(P(), pl, 900, 3000) == [[0, 1000, 1100], [1, 1500, 2140]]
-    assert _defuses(P(), pl, 1200, 3000) == [[1, 1500, 2140]]
+    assert _defuses(P(), pl, 900, 3000) == [[0, 1000, 1100, 1], [1, 1500, 2140, 0]]
+    assert _defuses(P(), pl, 1200, 3000) == [[1, 1500, 2140, 0]]
