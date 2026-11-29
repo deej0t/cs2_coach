@@ -126,3 +126,11 @@ def test_mapshot_picks_stable_variant(client):
         assert a.startswith("/static/mapshots/mirage") and a.endswith(".jpg")
         assert a == render_template_string("{{ mapshot('de_mirage', 'x_coach.json') }}")
         assert render_template_string("{{ mapshot('gibtsnicht') }}") == ""
+
+
+def test_logo_and_favicon_are_linked(client):
+    """Logo/Favicon: Dateien werden ausgeliefert, base.html und Login verlinken sie."""
+    for f in ("logo.svg", "favicon.svg", "favicon-32.png", "apple-touch-icon.png", "favicon.ico"):
+        assert client.get(f"/static/{f}").status_code == 200, f
+    for name in ("base.html", "login.html"):
+        assert "favicon.svg" in (TPL / name).read_text(encoding="utf-8")

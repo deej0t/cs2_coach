@@ -8,6 +8,9 @@
     <link rel="stylesheet" href="https://unpkg.com/nprogress@0.2.0/nprogress.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/notyf@3/notyf.min.css">
     <title>{% block title %}CS2 Coach{% endblock %}</title>
+    <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml">
+    <link rel="icon" href="{{ url_for('static', filename='favicon-32.png') }}" sizes="32x32" type="image/png">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='coach.css') }}">
     <script>
     // Semantic colours for canvas/JS come from static/coach.css (--c-*), never hard-coded hex
@@ -27,7 +30,7 @@
             <i data-lucide="menu" style="width:20px;height:20px;"></i>
         </button>
         <a href="{{ url_for('index') }}" class="topbar-brand">
-            <i data-lucide="crosshair" style="width:20px;height:20px;"></i> CS2 Coach
+            <img src="{{ url_for('static', filename='logo.svg') }}" alt="" width="26" height="26" style="display:block;border-radius:7px;"> CS2 Coach
         </a>
         <div class="topbar-right">
             {% if config and config.get('player_name') %}
