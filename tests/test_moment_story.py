@@ -99,3 +99,19 @@ def test_defuse_windows_from_events():
     pl = [{"steamid": "1"}, {"steamid": "2"}]
     assert _defuses(P(), pl, 900, 3000) == [[0, 1000, 1100, 1], [1, 1500, 2140, 0]]
     assert _defuses(P(), pl, 1200, 3000) == [[1, 1500, 2140, 0]]
+
+
+def test_defuse_ends_at_shot_without_abort_event():
+    """Schiesst der Spieler mitten im Entschaerfen (ohne abortdefuse in der Demo), endet das Fenster beim Schuss."""
+    import pandas as pd
+    from cs2_coach.web.moments_page import _defuses
+
+    class P:
+        ev = {"bomb_begindefuse": [{"tick": 1000, "user_steamid": "1", "haskit": True},
+                                   {"tick": 1300, "user_steamid": "1", "haskit": True}],
+              "weapon_fire": [{"tick": 1150, "user_steamid": "1"}],
+              "bomb_defused": [{"tick": 1620, "user_steamid": "1"}]}
+
+        def parse_event(self, name):
+            return pd.DataFrame(self.ev.get(name, []))
+    assert _defuses(P(), [{"steamid": "1"}], 0, 5000) == [[0, 1000, 1150, 1], [0, 1300, 1620, 1]]
