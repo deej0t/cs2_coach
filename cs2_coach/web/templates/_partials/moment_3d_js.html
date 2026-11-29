@@ -545,7 +545,10 @@ function draw() {
             fig.model.root.visible = i !== viewer;
             const dfs = ((data.hud || {}).defuses || []).find(x => x[0] === i && tNow >= x[1] && tNow <= x[2]);
             if (dfs) { p.wkey = ''; p.duck = true; }   // Entschaerfen: kein Clip dafuer - Waffe weg, kniend
-            fig.model.showKit(!!(dfs && dfs[3]));   // wie im Spiel: das Kit sieht man nur beim Entschaerfen
+            // Kit am Guertel, solange er es traegt: has_defuser (Index 18) ist in manchen Demos durchgehend
+            // falsch - wer in dieser Szene mit Kit entschaerft, traegt es die ganze Zeit
+            const kitDefuse = ((data.hud || {}).defuses || []).some(x => x[0] === i && x[3]);
+            fig.model.showKit(!!(A[i] && A[i][18]) || kitDefuse);
             const dtext = dfs ? (dfs[3] ? 'entschärft · mit Kit' : 'entschärft · ohne Kit') : '';
             if (fig.dfLabel && fig.dfLabel.userData.text !== dtext) { fig.g.remove(fig.dfLabel); fig.dfLabel = null; }
             if (dfs && !fig.dfLabel) {
