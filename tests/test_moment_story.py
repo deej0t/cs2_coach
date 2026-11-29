@@ -114,4 +114,4 @@ def test_defuse_ends_at_shot_without_abort_event():
 
         def parse_event(self, name):
             return pd.DataFrame(self.ev.get(name, []))
-    assert _defuses(P(), [{"steamid": "1"}], 0, 5000) == [[0, 1000, 1150, 1], [0, 1300, 1620, 1]]
+    assert _defuses(P(), [{"steamid": "1"}], 0, 5000) == [[0, 1000, 1126, 1], [0, 1300, 1620, 1]]

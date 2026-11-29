@@ -543,7 +543,7 @@ function draw() {
         fig.g.userData.body.scale.y = p.duck ? 0.72 : 1;
         if (real) {
             fig.model.root.visible = i !== viewer;
-            const dfs = ((data.hud || {}).defuses || []).find(x => x[0] === i && tNow >= x[1] && tNow <= x[2]);
+            const dfs = ((data.hud || {}).defuses || []).find(x => x[0] === i && tNow >= x[1] && tNow < x[2]);
             if (dfs) { p.wkey = ''; p.duck = true; }   // Entschaerfen: kein Clip dafuer - Waffe weg, kniend
             // Kit am Guertel, solange er es traegt: has_defuser (Index 18) ist in manchen Demos durchgehend
             // falsch - wer in dieser Szene mit Kit entschaerft, traegt es die ganze Zeit

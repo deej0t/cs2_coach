@@ -45,7 +45,7 @@ def _me(cfg: dict, data: dict) -> str:
 
 
 # ── Szenen bauen, cachen, vorberechnen ─────────────────────────────────────
-CLIP_VERSION = 14           # erhoehen, wenn sich der Inhalt einer Szene aendert (alter Cache wird ignoriert)
+CLIP_VERSION = 15           # erhoehen, wenn sich der Inhalt einer Szene aendert (alter Cache wird ignoriert)
 CACHE_DIR = ".moments_cache"
 _warming: set[str] = set()
 _warm_lock = threading.Lock()
@@ -185,7 +185,9 @@ def _defuses(p, players: list[dict], start: int, end: int) -> list[list[int]]:
         # weapon_fire too: a shot always cancels the defuse, and abortdefuse is not always in the demo
         for ev in ("bomb_abortdefuse", "bomb_defused", "weapon_fire"):
             e = p.parse_event(ev)
-            stops += [(int(r["tick"]), str(r.get("user_steamid"))) for r in e.to_dict("records")] if len(e) else []
+            # a shot means the weapon came up ~0.4 s earlier - end the defuse there, not at the shot
+            back = 24 if ev == "weapon_fire" else 0
+            stops += [(int(r["tick"]), str(r.get("user_steamid")), back) for r in e.to_dict("records")] if len(e) else []
     except Exception:  # noqa: BLE001
         return []
     out = []
@@ -193,7 +195,7 @@ def _defuses(p, players: list[dict], start: int, end: int) -> list[list[int]]:
         t0, sid = int(r["tick"]), str(r.get("user_steamid"))
         if sid not in idx or t0 < start or t0 > end:
             continue
-        t1 = min((t for t, s in stops if s == sid and t >= t0), default=t0 + (5 if r.get("haskit") else 10) * key_moments.TICKRATE)
+        t1 = min((max(t0 + 1, t - b) for t, s, b in stops if s == sid and t > t0), default=t0 + (5 if r.get("haskit") else 10) * key_moments.TICKRATE)
         out.append([idx[sid], t0, t1, int(bool(r.get("haskit")))])      # 4. Feld: mit Defuse-Kit
     return out
 
