@@ -12,7 +12,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from cs2_coach.web.app import REPLAY_FPS, build_round_replay
+from cs2_coach.web.replay_builders import REPLAY_FPS, build_round_replay
 
 
 class FakeParser:

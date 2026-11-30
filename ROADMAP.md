@@ -52,7 +52,7 @@ Stand: 2026-11-30. Die erste Fassung (August 2026, Phasen 1–8) steht in der Gi
 
 | Was | Warum | Aufwand |
 |---|---|---|
-| **app.py weiter zerlegen** | ~8.250 Zeilen; pyflakes sauber, Duell-/Seiten-/Pistol-/Tilt-/Rollen-/Prognose-Builder liegen in `analysis_builders.py`. Jede Seite, die angefasst wird, in ein eigenes Modul ziehen. | laufend |
+| **app.py weiter zerlegen** | ~2.900 Zeilen (vorher ~9.850), fast nur noch Routen; die Seiten-Daten liegen in `web/*_builders.py`. Rest: Routen gruppenweise in Blueprints, wenn eine Seite angefasst wird. | laufend |
 | **Mehr Matches** | Viele Vergleiche sind „noch nicht entscheidbar“ (Counter-Strafe: ab ca. 27 Matches). Kein Code — nur Spielen und Sync laufen lassen. | – |
 | **FACEIT-API** | Elo-Verlauf und FACEIT-Demos (die enthalten meist Voice, Valve-MM-Demos nie). | mittel |
 | **Clip-Integration** (Medal/Outplayed/OBS) | teuerste Tode und Highlights als Clip statt nur Demo-Tick. | hoch |
