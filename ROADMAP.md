@@ -53,7 +53,7 @@ Stand: 2026-11-30. Die erste Fassung (August 2026, Phasen 1–8) steht in der Gi
 | Was | Warum | Aufwand |
 |---|---|---|
 | **app.py weiter zerlegen** | ~2.900 Zeilen (vorher ~9.850), fast nur noch Routen; die Seiten-Daten liegen in `web/*_builders.py`. Rest: Routen gruppenweise in Blueprints, wenn eine Seite angefasst wird. | laufend |
-| **Mehr Matches** | Viele Vergleiche sind „noch nicht entscheidbar“ (Counter-Strafe: ab ca. 27 Matches). Kein Code — nur Spielen und Sync laufen lassen. | – |
+| **Mehr Matches** | Ausgereizt: Bei 166 Matches (30.11.) liegen fast alle offenen Hebel bei d ≈ 0 (Mechanik, Lagen) und würden erst bei 500–1.300 Matches als „egal“ belastbar. Einziges Signal: T-Seite früh/als Erster/mit ungenutzter Granate gestorben, d ≈ 0,21–0,23, genau an der Schwelle. Spielen lohnt fürs Rating, nicht mehr für neue Hebel. | – |
 | **FACEIT-API** | Elo-Verlauf und FACEIT-Demos (die enthalten meist Voice, Valve-MM-Demos nie). | mittel |
 | **Clip-Integration** (Medal/Outplayed/OBS) | teuerste Tode und Highlights als Clip statt nur Demo-Tick. | hoch |
 | **PDF-Export** | Nachbesprechung als Datei. Geringer Nutzen, solange Discord/Telegram/Vault laufen. | niedrig |
