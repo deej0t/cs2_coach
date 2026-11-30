@@ -115,7 +115,7 @@ def test_lobby_meldet_erst_nach_vollstaendigem_einlesen(tmp_path, monkeypatch):
     state["stats"] = {"new": 0, "waiting": 0}                   # alles eingelesen -> Ausgangslage
     assert levers.check(cfg, cp) == [] and sent == []
     st = json.loads((tmp_path / levers.STATE_FILE).read_text(encoding="utf-8"))
-    assert st["lobby_baseline"] == winprob.CACHE_KEY
+    assert st["lobby_baseline"] == f"{winprob.CACHE_KEY}/{winprob.RANK_KEY}"
     state["matches"] = _lobby_matches(weak=False)
     levers.check(cfg, cp)
     state["matches"] = _lobby_matches(weak=True)                # jetzt kippt es wirklich neu

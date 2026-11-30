@@ -62,6 +62,29 @@ def priced_deaths(matches: list[dict], folds: int = FOLDS) -> list[dict]:
     return out
 
 
+def above(matches: list[dict], me: str) -> set[tuple[str, str]]:
+    """Referenz "besser bewertet": je Demo mit deinem Premier-Rating du selbst und
+    alle, die in *diesem* Match hoeher bewertet waren als du - ``{(demo, sid)}``.
+
+    Deine eigenen Werte zaehlen dann nur aus diesen Demos, damit beide Seiten
+    aus denselben Matches stammen. Leer, wenn keine Demo Ratings hat.
+    """
+    out = set()
+    for m in matches:
+        ranks = m.get("ranks") or {}
+        mine = ranks.get(me)
+        if not mine:
+            continue
+        higher = {(m["demo"], sid) for sid, r in ranks.items() if sid != me and r > mine}
+        if higher:
+            out |= higher | {(m["demo"], me)}
+    return out
+
+
+def _keep(ref: set | None, demo: str, sid: str) -> bool:
+    return ref is None or (demo, sid) in ref
+
+
 def duels(deaths: list[dict]):
     """Jedes Duell zweimal, aus Sicht beider Spieler: (sid, map, seite, callout, wert, gewonnen, tod).
 
@@ -135,7 +158,8 @@ def by_zone(deaths: list[dict], me: str, min_duels: int = MIN_DUELS) -> list[Gro
     return _compare(groups, min_duels)
 
 
-def by_situation(deaths: list[dict], me: str, min_duels: int = MIN_DUELS) -> list[Group]:
+def by_situation(deaths: list[dict], me: str, min_duels: int = MIN_DUELS,
+                 ref: set | None = None) -> list[Group]:
     """Je (Seite, Lage vor dem Duell, Bombe liegt): deine Duelle gegen die der Lobby.
 
     Die Lage ist aus Sicht des jeweiligen Spielers - wer im 4v5 einen Kill
@@ -143,6 +167,8 @@ def by_situation(deaths: list[dict], me: str, min_duels: int = MIN_DUELS) -> lis
     """
     groups: dict[tuple, dict] = {}
     for sid, _, side, _, value, won, d in duels(deaths):
+        if not _keep(ref, d["demo"], sid):
+            continue
         own, enemy = (d["own"], d["enemy"]) if not won else (d["enemy"], d["own"])
         _add(groups, (side, _lead(own, enemy), d["planted"]), sid == me, value, won)
     return _compare(groups, min_duels)
@@ -194,28 +220,33 @@ class Habit:
         return self.rate is not None and self.rate.verdict in (SOLID_POSITIVE, SOLID_NEGATIVE)
 
 
-def _side_rounds(matches: list[dict]) -> dict[tuple[str, str], int]:
+def _side_rounds(matches: list[dict], ref: set | None = None) -> dict[tuple[str, str], int]:
     out: dict[tuple[str, str], int] = {}
     for m in matches:
         for rnd in m["rounds"]:
             for side, ids in (("CT", rnd["ct"]), ("T", rnd["t"])):
                 for sid in ids:
+                    if not _keep(ref, m["demo"], sid):
+                        continue
                     out[(sid, side)] = out.get((sid, side), 0) + 1
     return out
 
 
-def by_habit(deaths: list[dict], matches: list[dict], me: str) -> list[Habit]:
+def by_habit(deaths: list[dict], matches: list[dict], me: str, ref: set | None = None) -> list[Habit]:
     """Je Seite und Gewohnheit: Anteil deiner Runden mit so einem Tod gegen den der Lobby.
 
     Die Lobby sind alle anderen Spieler derselben Demos - Mitspieler und Gegner,
     also im Mittel gleich oft auf der Sieger- wie auf der Verliererseite.
     Rolle bleibt eine Stoerquelle: ein Entry stirbt oefter als Erster.
+    ``ref`` (siehe ``above``): nur diese (Demo, Spieler) zaehlen, du eingeschlossen.
     Bonferroni ueber alle Seite-Gewohnheit-Paare.
     """
-    rounds = _side_rounds(matches)
+    rounds = _side_rounds(matches, ref)
     pairs = [(side, key) for side in ("CT", "T") for key in HABITS]
     counts = {(side, key): [0, 0.0, 0, 0.0] for side, key in pairs}   # k, cost du; k, cost Lobby
     for d in deaths:
+        if not _keep(ref, d["demo"], d["sid"]):
+            continue
         for key, (_, test) in HABITS.items():
             c = counts.get((d["side"], key))
             if c is None or not test(d):

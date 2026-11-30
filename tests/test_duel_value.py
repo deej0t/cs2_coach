@@ -99,3 +99,37 @@ def test_habits_count_rounds_per_side_and_skip_the_last_man_for_alone():
     assert (alone.k, alone.lobby_k) == (0, 30) and alone.rate.effect > 0
     assert habits["T_opening"].n == 0 and habits["T_opening"].rate is None          # du warst nie T
     assert next(iter(dv.by_habit(ds, matches, ME))).key == "CT_opening"             # belastbar schwach zuerst
+
+
+def test_reference_above_keeps_only_higher_rated_players_from_rated_demos():
+    matches = [{"demo": "d1", "ranks": {ME: 15000, MATE: 14000, E1: 16000, E2: 15000}},
+               {"demo": "d2", "ranks": {MATE: 20000}},                          # ohne dein Rating
+               {"demo": "d3", "ranks": {ME: 18000, E1: 12000}},                 # niemand besser
+               {"demo": "d4"}]                                                  # alte Demo ohne Ratings
+    assert dv.above(matches, ME) == {("d1", ME), ("d1", E1)}
+
+
+def test_habits_against_higher_rated_count_only_the_reference():
+    rnd = {"ct": [ME, MATE], "t": [E1, E2]}
+    matches = [{"demo": "d1", "rounds": [rnd] * 100}, {"demo": "d2", "rounds": [rnd] * 100}]
+
+    def death(sid, side, demo):
+        return {**_death(sid, E1 if side == "CT" else ME, side, "A", "B", 10.0, demo=demo), "second": 40.0,
+                "opening": True, "mate_dist": 300, "held": 0, "thrown": 1}
+
+    ds = [death(ME, "CT", "d1") for _ in range(10)] + [death(ME, "CT", "d2") for _ in range(30)]
+    ds += [death(MATE, "CT", "d1") for _ in range(20)]
+    ref = {("d1", ME), ("d1", MATE)}
+    h = {x.key: x for x in dv.by_habit(ds, matches, ME, ref=ref)}["CT_opening"]
+    assert (h.k, h.n, h.lobby_k, h.lobby_n) == (10, 100, 20, 100)      # d2 zaehlt fuer niemanden
+
+
+def test_scan_ranks_keeps_premier_ratings_of_humans_only():
+    import pandas as pd
+
+    class P:
+        def parse_event(self, name, player=None):
+            return pd.DataFrame({"user_steamid": ["76561198000000001", "76561198000000002", "0", "76561198000000003"],
+                                 "rank_old": [15000, 0, 9000, 12], "rank_type_id": [11, 11, 11, 6]})
+
+    assert wp.scan_ranks(P()) == {"76561198000000001": 15000}

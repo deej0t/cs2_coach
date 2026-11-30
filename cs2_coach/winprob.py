@@ -33,6 +33,9 @@ from .users import shared_dir   # Server/Demo-Zustand: einmal fuer alle Spieler
 TICKRATE = 64
 CACHE_DIR = "winprob_cache"
 CACHE_KEY = "rounds-v3"  # v2: Map, Callouts; v3: je Tod Mitspieler-Abstand, Granaten dabei/geworfen
+#: Premier-Rating je Spieler vor dem Match (eigener Schluessel: die Runden bleiben gueltig).
+RANK_KEY = "ranks-v1"
+PREMIER_RANK_TYPE = 11   # rank_update.rank_type_id; 6/7 = Map-Rang/Wingman, nicht vergleichbar
 
 #: Granaten, die bis so lange nach dem Tod detonieren, hat das Opfer noch vorher geworfen (Flugzeit).
 THROW_GRACE_SECONDS = 2
@@ -125,7 +128,17 @@ def _map_name(p) -> str:
         return ""
 
 
-def scan_demo(demo_path, parser_factory=None) -> list[dict]:
+def scan_ranks(p) -> dict[str, int]:
+    """Premier-Rating aller Menschen vor dem Match (``rank_old``), 0/fehlend = unbekannt."""
+    out = {}
+    for _, r in _event(p, "rank_update", ["user_steamid", "rank_old", "rank_type_id"]).iterrows():
+        sid, old = str(r["user_steamid"]), int(r.get("rank_old") or 0)
+        if old > 0 and _is_human(sid) and int(r.get("rank_type_id") or PREMIER_RANK_TYPE) == PREMIER_RANK_TYPE:
+            out[sid] = old
+    return out
+
+
+def scan_demo(demo_path, parser_factory=None, ranks_out: dict | None = None) -> list[dict]:
     """Alle Runden einer Demo mit Startaufstellung und Ereignissen.
 
     Je Runde: ``map``, ``winner`` (CT/T), ``ct``/``t`` (Steam-IDs am Leben
@@ -140,6 +153,8 @@ def scan_demo(demo_path, parser_factory=None) -> list[dict]:
     if parser_factory is None:
         from demoparser2 import DemoParser as parser_factory
     p = parser_factory(str(demo_path))
+    if ranks_out is not None:
+        ranks_out.update(scan_ranks(p))
     freeze = sorted(int(t) for t in _event(p, "round_freeze_end", ["tick"])["tick"])
     ends_df = _event(p, "round_end", ["tick", "winner"])
     ends = sorted((int(r["tick"]), str(r["winner"]).upper()) for _, r in ends_df.iterrows())
@@ -207,7 +222,7 @@ def scan_demo(demo_path, parser_factory=None) -> list[dict]:
 
 def collect(cfg: dict, config_path: Path, parser_factory=None, log=print, max_new: int = 500,
             stats: dict | None = None, prefer: list[str] | None = None) -> list[dict]:
-    """Alle Demos im Demo-Ordner: ``[{"demo": stem, "rounds": [...]}]``, je Demo zwischengespeichert.
+    """Alle Demos im Demo-Ordner: ``[{"demo": stem, "rounds": [...], "ranks": {sid: rating}}]``, je Demo zwischengespeichert.
 
     ``stats`` bekommt ``new`` (in diesem Lauf eingelesen) und ``waiting`` (wegen
     ``max_new`` liegen geblieben). Unlesbare Demos werden nicht gemerkt und beim
@@ -227,21 +242,33 @@ def collect(cfg: dict, config_path: Path, parser_factory=None, log=print, max_ne
             known = json.loads(cache.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             known = {}
-        if CACHE_KEY not in known:
+        if CACHE_KEY not in known or RANK_KEY not in known:
             if scanned >= max_new:
-                waiting += 1
-                continue
-            scanned += 1
-            try:
-                known[CACHE_KEY] = scan_demo(demo, parser_factory=parser_factory)
-            except Exception as e:  # noqa: BLE001 - kaputte Demo: naechste
-                log(f"[winprob] {demo.name}: {e}")
-                continue
-            new += 1
-            cache_dir.mkdir(exist_ok=True)
-            cache.write_text(json.dumps(known), encoding="utf-8")
+                waiting += 1               # auch fehlende Ratings: Lobby-Stand noch nicht vollstaendig
+                if CACHE_KEY not in known:
+                    continue
+            else:
+                scanned += 1
+                try:
+                    ranks: dict = {}
+                    if CACHE_KEY in known:     # aeltere Demo: nur die Ratings nachlesen
+                        factory = parser_factory
+                        if factory is None:
+                            from demoparser2 import DemoParser as factory
+                        ranks = scan_ranks(factory(str(demo)))
+                    else:
+                        known[CACHE_KEY] = scan_demo(demo, parser_factory=parser_factory, ranks_out=ranks)
+                    new += 1
+                    known[RANK_KEY] = ranks
+                except Exception as e:  # noqa: BLE001 - kaputte Demo: naechste
+                    log(f"[winprob] {demo.name}: {e}")
+                    if CACHE_KEY not in known:
+                        continue
+                    known[RANK_KEY] = {}       # nicht bei jedem Lauf erneut versuchen
+                cache_dir.mkdir(exist_ok=True)
+                cache.write_text(json.dumps(known), encoding="utf-8")
         if known[CACHE_KEY]:
-            out.append({"demo": demo.stem, "rounds": known[CACHE_KEY]})
+            out.append({"demo": demo.stem, "rounds": known[CACHE_KEY], "ranks": known.get(RANK_KEY) or {}})
     if stats is not None:
         stats.update(new=new, waiting=waiting)
     return out

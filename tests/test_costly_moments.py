@@ -78,7 +78,7 @@ def test_collect_reads_preferred_demos_first(tmp_path, monkeypatch):
     for name in ("a", "b", "c"):
         (folder / f"{name}.dem").write_bytes(b"x")
     order = []
-    monkeypatch.setattr(winprob, "scan_demo", lambda demo, parser_factory=None: order.append(demo.stem) or [])
+    monkeypatch.setattr(winprob, "scan_demo", lambda demo, parser_factory=None, ranks_out=None: order.append(demo.stem) or [])
     stats = {}
     winprob.collect({"demo_folder": str(folder)}, tmp_path / "config.yaml", max_new=1, prefer=["c"], stats=stats)
     assert order == ["c"] and stats == {"new": 1, "waiting": 2}

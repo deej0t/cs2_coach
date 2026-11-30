@@ -135,13 +135,44 @@ LOBBY_UNIT = " Pkt."
 SCAN_PER_SYNC = 60
 
 
+def _upper_candidates(dv, deaths: list[dict], matches: list[dict], me: str, info: dict) -> list[Lever]:
+    """Dieselben Gewohnheiten und Lagen gegen die, die im selben Match besser bewertet waren.
+
+    Gegen die ganze Lobby war am 30.11. nichts schwaecher (166 Matches) - wer ueber
+    seinem Schnitt spielt, lernt mehr aus dem Vergleich mit der naechsten Stufe.
+    """
+    ref = dv.above(matches, me)
+    if not ref:
+        return []
+    demos = {d for d, _ in ref}
+    info["upper"] = {"demos": len(demos), "players": len(ref) - len(demos)}
+    out = []
+    for h in dv.by_habit(deaths, matches, me, ref=ref):
+        lv = _from_cmp(f"upper_habit_{h.key}", f"{h.side}: {h.label} - in deinen Runden gegen besser Bewertete",
+                       "Gewohnheit", " %", h.rate,
+                       note=f"{h.k} von {h.n} Runden, besser Bewertete {h.lobby_k} von {h.lobby_n}")
+        if lv:
+            lv.matches_needed = 0
+            out.append(lv)
+    for g in dv.by_situation(deaths, me, ref=ref):
+        side, lead, planted = g.key
+        label = (f"{side}, {lead.replace('Ue', 'Ü')}{', Bombe liegt' if planted else ''}: "
+                 "deine Duelle gegen die besser Bewerteter")
+        lv = _from_cmp(f"upper_sit_{side}_{lead}_{int(planted)}", label, "Lage", LOBBY_UNIT, g.value,
+                       note=f"{g.won}/{g.n} Duelle gewonnen, besser Bewertete {g.lobby_won}/{len(g.lobby)}")
+        if lv:
+            lv.matches_needed = 0
+            out.append(lv)
+    return out
+
+
 def lobby_candidates(matches: list[dict], me: str) -> tuple[list[Lever], dict]:
     """Du gegen die Lobby (duel_value): alle Lagen, belastbare Zonen; dazu die Info fuer /hebel."""
     from . import duel_value as dv
     from .evidence import compare_groups
     from .live_plan import pretty_place
 
-    info = {"demos": len(matches), "tested": 0, "solid": 0, "closest": [], "net": None}
+    info = {"demos": len(matches), "tested": 0, "solid": 0, "closest": [], "net": None, "upper": None}
     if len(matches) < 2 or not me:
         return [], info
     deaths = dv.priced_deaths(matches)
@@ -162,6 +193,7 @@ def lobby_candidates(matches: list[dict], me: str) -> tuple[list[Lever], dict]:
         if lv:
             lv.matches_needed = 0     # zaehlt Duelle, nicht Matches, und ohne Bonferroni
             out.append(lv)
+    out += _upper_candidates(dv, deaths, matches, me, info)
     zones = []
     for g in dv.by_zone(deaths, me):
         m, side, place = g.key
@@ -249,13 +281,14 @@ def check(cfg: dict, config_path: Path, notify: bool = True, log=print) -> list[
     # der Sync alle Demos in Raten neu ein, und ein Urteil, das nur durch nachgeladene Demos
     # kippt, ist nicht neu. Gemeldet wird erst, wenn die Ausgangslage zu diesem Cache-Stand
     # steht und auch dieser Lauf vollstaendig war.
-    from .winprob import CACHE_KEY
+    from .winprob import CACHE_KEY, RANK_KEY
+    baseline = f"{CACHE_KEY}/{RANK_KEY}"      # Ratings dazu (30.11.): neue Ausgangslage, keine Meldeflut
     complete = bool((result.get("lobby") or {}).get("complete"))
-    lobby_ready = state.get("lobby_baseline") == CACHE_KEY and complete
+    lobby_ready = state.get("lobby_baseline") == baseline and complete
     new = [x for x in result["levers"] if x["verdict"] in SOLID and not x["outcome_driven"]
            and before.get(x["key"]) not in SOLID and (lobby_ready or x["level"] not in LOBBY_LEVELS)]
     if complete:
-        state["lobby_baseline"] = CACHE_KEY
+        state["lobby_baseline"] = baseline
     lost = [k for k, v in before.items() if v in SOLID
             and next((x["verdict"] for x in result["levers"] if x["key"] == k), None) not in SOLID]
     state["verdicts"] = {x["key"]: x["verdict"] for x in result["levers"]}
@@ -268,7 +301,8 @@ def check(cfg: dict, config_path: Path, notify: bool = True, log=print) -> list[
         for x in new:
             up = x["verdict"] == SOLID_POSITIVE
             if x["level"] in LOBBY_LEVELS:
-                word = "du besser als die Lobby" if up else "du schwächer als die Lobby"
+                ref = "besser Bewertete" if x["key"].startswith("upper_") else "die Lobby"
+                word = f"du besser als {ref}" if up else f"du schwächer als {ref}"
                 size = f"{result.get('lobby', {}).get('demos', 0)} Demos"
             else:
                 word = "in Siegen höher" if up else "in Siegen niedriger"
