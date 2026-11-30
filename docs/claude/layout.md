@@ -50,7 +50,8 @@ server_plugin/CoachTeleport/ C# CounterStrikeSharp plugin: `coach_tp` (teleport 
   cli.py          (650) click CLI: analyze, batch, briefing, health, setup, sync, web
   ai_chat.py      (420) Gemini + Ollama streaming backends
   chat_store.py   (165) chat sessions persisted in the vault
-  web/app.py    (11000) Flask app, ~97 routes
+  web/app.py     (8250) Flask app, ~95 routes
+  web/analysis_builders.py (1570) data for /duels, /sides, /pistol, /tilt, /role, /predict (moved out of app.py; routes stay there)
   web/auth.py     (160) optional password protection
   web/daily_briefing.py (130) /daily: briefing preview + "send now" (blueprint, not in app.py)
   web/server_board.py    (50) /server (public leaderboard) + /api/serverlog/<token> (log ingest)
@@ -61,7 +62,7 @@ server_plugin/CoachTeleport/ C# CounterStrikeSharp plugin: `coach_tp` (teleport 
 tests/                  pytest, ~14 files — run with `pytest` (config in pytest.ini)
 docker/                 compose, portainer stack, unraid template
 ```
-- `web/app.py` is still ~10,000 lines. **New functionality goes into its own module** and is imported by the app; do not grow app.py further.
+- `web/app.py` is still ~8,250 lines (most of it `_build_*` page builders - move them out in groups like `analysis_builders.py`). **New functionality goes into its own module** and is imported by the app; do not grow app.py further.
 - Shared template markup belongs in `templates/_partials/` (e.g. the 2D kill map used by both `result.html` and `export_detail.html`), never duplicated.
 
 ## Designsystem v1 „Lagekarte“ (seit 2026-11-28, Entwürfe in `CS2 Coach Designsystem-project/`)
