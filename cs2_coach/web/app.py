@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
-import sys
 import tempfile
 import time
 import urllib.request
@@ -160,8 +158,6 @@ def _post_discord(webhook_url: str, result, cfg: dict) -> None:
         s = result.player_stats
         player = cfg.get("player_name", s.name)
         result_emoji = {"Sieg": ":green_circle:", "Niederlage": ":red_circle:"}.get(result.result_str, ":yellow_circle:")
-        kd_color = 0x4ade80 if s.kd_ratio >= 1.2 else (0xfbbf24 if s.kd_ratio >= 0.9 else 0xf87171)
-        rating_color = 0x4ade80 if result.rating >= 1.1 else (0xfbbf24 if result.rating >= 0.9 else 0xf87171)
 
         embed = {
             "title": f"{result_emoji} {result.result_str} — {result.map_name} {result.score_team1}:{result.score_team2}",
@@ -1177,8 +1173,6 @@ def create_app() -> Flask:
             return analyzed
 
         def generate():
-            import time as _time
-
             analyzed = _get_analyzed_demos()
             success_count = 0
             demos_to_analyze = []  # (label, path)
@@ -3369,7 +3363,6 @@ def _build_opponent_strength(cfg: dict) -> dict:
         if target_idx is None:
             continue
 
-        team_start = 0 if target_idx < 5 else 5
         enemy_start = 5 if target_idx < 5 else 0
 
         # Compute enemy team average KD and ADR (rating not always available for enemies)
@@ -3627,7 +3620,6 @@ def _build_weapon_stats(cfg: dict) -> list[dict]:
 
     from collections import defaultdict
     stats = defaultdict(lambda: {"kills": 0, "deaths": 0, "hs": 0, "matches": 0})
-    match_weapons: dict[str, set] = defaultdict(set)
 
     for f in sorted(export_dir.glob("*_coach.json"), key=export_sort_key):
         try:
@@ -3915,9 +3907,6 @@ def _build_sessions(exports: list[dict]) -> list[dict]:
             second_rating = sum(m.get("rating", 0) for m in second_half) / len(second_half)
             rating_drop = first_rating - second_rating
 
-            first_kd = sum(m.get("kd", 0) for m in first_half) / len(first_half)
-            second_kd = sum(m.get("kd", 0) for m in second_half) / len(second_half)
-
             if rating_drop > 0.15 and second_rating < 0.9:
                 tilt = {
                     "type": "tilt",
@@ -4144,7 +4133,6 @@ def _build_session_insights(exports: list[dict]) -> dict:
 def _analyze_rounds(data: dict) -> dict:
     """Analyze round_timeline for death categories and round highlights."""
     timeline = data.get("round_timeline", [])
-    player = data.get("player", {})
     if not timeline:
         return {"deaths": [], "death_summary": {}, "highlights": [], "highlight_summary": {}}
 
@@ -4366,10 +4354,6 @@ def _build_round_narration_context(
         nw = "gewonnen" if nxt.get("won") else "verloren"
         next_ctx = f"Naechste Runde (R{round_num + 1}): {nw}"
 
-    # Determine buy type from economy data if available
-    economy = {}
-    match_econ = target_round.get("buy_type", "")
-
     ctx = f"""=== RUNDEN-KONTEXT ===
 
 Match: {map_name} — Endstand {score_own}:{score_enemy} ({result})
@@ -4427,7 +4411,6 @@ Survival Rate: {player.get('survival_rate', '?')}%"""
         side = r.get("side", "?")
         won = "W" if r.get("won") else "L"
         kills = r.get("player_kills", 0)
-        died = r.get("player_died", False)
 
         events_short = []
         for e in r.get("events", []):
@@ -4724,8 +4707,8 @@ def _render_digest_markdown(period: dict) -> str:
         "",
         "## Durchschnittswerte",
         "",
-        f"| Metrik | Wert |",
-        f"|--------|------|",
+        "| Metrik | Wert |",
+        "|--------|------|",
         f"| Rating | {p['avg_rating']} |",
         f"| K/D | {p['avg_kd']} |",
         f"| ADR | {p['avg_adr']} |",
@@ -4866,7 +4849,6 @@ def _build_achievements(exports: list[dict], cfg: dict) -> dict:
     # Aggregate stats
     n = len(exports)
     total_kills = sum(e["kills"] for e in exports)
-    total_deaths = sum(e["deaths"] for e in exports)
     total_assists = sum(e.get("assists", 0) for e in exports)
     total_clutch_wins = sum(e.get("clutch_wins", 0) for e in exports)
     wins = sum(1 for e in exports if e["result"] == "Sieg")
@@ -5184,13 +5166,11 @@ def _build_highlights(cfg: dict) -> dict:
         match = data.get("match", {})
         player = data.get("player", {})
         timeline = data.get("round_timeline", [])
-        economy = data.get("economy", {})
 
         if not timeline:
             continue
 
         # Determine eco/pistol round numbers from economy data
-        eco_rounds = set()
         pistol_rounds = {1, match.get("total_rounds", 24) // 2 + 1} if match.get("total_rounds") else {1, 13}
 
         classified = []
@@ -5204,7 +5184,6 @@ def _build_highlights(cfg: dict) -> dict:
             side = rd.get("side", "?")
 
             kill_events = [e for e in events if e.get("type") == "kill"]
-            death_events = [e for e in events if e.get("type") == "death"]
 
             # First kill in round? (check if first event is a kill by player)
             is_entry = len(kill_events) > 0 and events and events[0].get("type") == "kill"
@@ -6143,7 +6122,6 @@ def _build_death_analysis(cfg: dict) -> dict:
             elif rd_side == "T":
                 agg_side["t_rounds"] += 1
 
-            kill_events = [e for e in events if e.get("type") == "kill"]
             death_events = [e for e in events if e.get("type") == "death"]
 
             if died and death_events:
@@ -6430,12 +6408,6 @@ def _build_teammates(cfg: dict) -> dict:
     if not agg:
         return {"has_data": False}
 
-    # Collect ALL my match ratings/results for "without" comparison
-    all_my_ratings = []
-    all_my_kds = []
-    all_my_wins = 0
-    for sid_lists in my_stats.values():
-        pass  # already tracked per-teammate
     # Rebuild from first pass — need per-match unique data
     all_match_data: list[dict] = []  # one entry per match
     match_teammate_map: dict[int, set[str]] = {}  # match_idx -> set of teammate sids
@@ -7039,8 +7011,6 @@ def _build_clutch_analysis(cfg: dict) -> dict:
         # Find clutch rounds from timeline (rounds where player got 1+ kills
         # and was last alive — approximate by: survived + won + kills >= 1)
         for r in timeline:
-            kills = r.get("player_kills", 0)
-            died = r.get("player_died", False)
             won = r.get("won", False)
             side = r.get("side", "?")
 
@@ -7048,7 +7018,6 @@ def _build_clutch_analysis(cfg: dict) -> dict:
             # was close (we use a heuristic — died_early=False, kills >= 1)
             events = r.get("events", [])
             kill_count = sum(1 for e in events if e.get("type") == "kill")
-            death_events = [e for e in events if e.get("type") == "death"]
 
             # A clutch-like round: player killed 1+ enemies after teammates
             # died (approximate: player has kills, didn't die early, won)
@@ -7341,8 +7310,6 @@ def _build_round_timeline(cfg: dict) -> dict:
             continue
 
         match_info = data.get("match", {})
-        economy = data.get("economy", {})
-        player = data.get("player", {})
         date_str = match_info.get("date", "")
         map_name = match_info.get("map", "?")
         score_own = match_info.get("score_own", 0)
@@ -7899,7 +7866,6 @@ def _build_bookmarks(cfg: dict) -> dict:
             continue
 
         match = data.get("match", {})
-        player = data.get("player", {})
         timeline = data.get("round_timeline", [])
         if not timeline:
             continue
@@ -7919,7 +7885,6 @@ def _build_bookmarks(cfg: dict) -> dict:
             kills_in_round = rd.get("player_kills", 0)
             died = rd.get("player_died", False)
 
-            kill_events = [e for e in events if e.get("type") == "kill"]
             death_events = [e for e in events if e.get("type") == "death"]
 
             bookmark = None
@@ -8303,7 +8268,6 @@ def _build_duel_analysis(cfg: dict) -> dict:
     opponent_duels: dict[str, dict] = {}  # name -> {kills, deaths, hs_k, hs_d, weapons_k, weapons_d}
     distances: list[float] = []
     dist_kills = {"close": 0, "mid": 0, "long": 0}
-    dist_deaths = {"close": 0, "mid": 0, "long": 0}
     opening_wins = 0
     opening_losses = 0
     # Fight timing: when in the round did kills/deaths happen (pct of round)
@@ -8363,7 +8327,6 @@ def _build_duel_analysis(cfg: dict) -> dict:
 
         # Kill/death events from timeline
         for rd in timeline:
-            is_opening_event = True
             for e in rd.get("events", []):
                 etype = e.get("type")
                 if etype == "kill":
@@ -8593,7 +8556,6 @@ def _build_side_analysis(cfg: dict) -> dict:
             won = rd.get("won", False)
             events = rd.get("events", [])
             kills_in_round = rd.get("player_kills", 0)
-            died = rd.get("player_died", False)
             died_early = rd.get("died_early", False)
 
             if side == "CT":
@@ -9101,7 +9063,6 @@ def _build_tilt_analysis(cfg: dict) -> dict:
         # Rolling 3-match average
         window = matches[max(0, i - 2):i + 1]
         roll_rating = _avg([w["rating"] for w in window])
-        roll_adr = _avg([w["adr"] for w in window])
 
         # Tilt score: 0 = calm, 100 = full tilt
         rating_drop = max(0, overall_rating - roll_rating) / max(overall_rating, 0.01) * 100
@@ -9314,7 +9275,6 @@ def _build_role_detection(cfg: dict) -> dict:
         "multikill_3k": 0, "multikill_4k": 0, "multikill_5k": 0,
         "clutch_wins": 0, "clutch_attempts": 0,
     }
-    per_match_roles: list[dict] = []  # per-match role scores for trend
 
     for f in sorted(export_dir.glob("*_coach.json"), key=export_sort_key):
         try:
@@ -9393,7 +9353,6 @@ def _build_role_detection(cfg: dict) -> dict:
 
     # ── Compute normalized role indicators (0-100 each) ──
     avg_opening_kills = totals["opening_kills"] / n
-    avg_opening_deaths = totals["opening_deaths"] / n
     opening_rate = (totals["opening_kills"] + totals["opening_deaths"]) / max(totals["kills"] + totals["deaths"], 1)
     opening_wr = totals["opening_kills"] / max(totals["opening_kills"] + totals["opening_deaths"], 1)
     avg_survival = totals["survival_rate_sum"] / n
@@ -9717,7 +9676,6 @@ def _build_opponent_prediction(cfg: dict) -> dict:
 
         kd_vs = round(e["deaths_to_you"] / max(e["kills_on_you"], 1), 2)
         their_hs_pct = round(e["hs_on_you"] / max(e["kills_on_you"], 1) * 100, 1)
-        your_hs_pct = round(e["hs_by_you"] / max(e["deaths_to_you"], 1) * 100, 1)
         wr = round(sum(1 for r in e["results"] if r == "Sieg") / len(e["results"]) * 100, 1)
         avg_rating = round(sum(e["ratings"]) / len(e["ratings"]), 2) if e["ratings"] else 0
         avg_adr = round(sum(e["adrs"]) / len(e["adrs"]), 1) if e["adrs"] else 0
