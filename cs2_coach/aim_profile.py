@@ -273,7 +273,7 @@ class Row:
     key: str
     title: str
     unit: str
-    me: float | None            # Mittel (Werte) bzw. Anteil in % (Quoten)
+    me: float | None            # Median (Werte, Zeiten tick-interpoliert) bzw. Anteil in % (Quoten)
     lobby: float | None
     won: float | None
     lost: float | None
@@ -295,12 +295,23 @@ def _cmp(c) -> dict | None:
     return None if c is None else asdict(c) | {"note": c.note("Duelle")}
 
 
-def _median(vals: list[float]) -> float | None:
+def _median(vals: list[float], step: float = 0.0) -> float | None:
+    """Median; mit ``step`` (Rasterweite, z. B. ein Tick) interpoliert innerhalb der Stufe.
+
+    Zeiten liegen auf dem Tick-Raster (15,6 ms). Der einfache Median landete am 30.11.
+    bei "Zeit bis aufs Ziel" fuer dich, die Lobby und jede Waffengruppe auf 171,9 ms
+    (11 Ticks) - die Unterschiede steckten nur in der Verteilung um diese Stufe.
+    """
     if not vals:
         return None
     s = sorted(vals)
     k = len(s) // 2
-    return round(s[k] if len(s) % 2 else (s[k - 1] + s[k]) / 2, 1)
+    if step <= 0:
+        return round(s[k] if len(s) % 2 else (s[k - 1] + s[k]) / 2, 1)
+    m = s[k]
+    below = sum(1 for v in s if v < m - step / 2)
+    same = sum(1 for v in s if abs(v - m) <= step / 2)
+    return round(m - step / 2 + step * (len(s) / 2 - below) / same, 1)
 
 
 def profile(duels: list[dict], me: str, group: str = "rifle") -> list[Row]:
@@ -319,7 +330,8 @@ def profile(duels: list[dict], me: str, group: str = "rifle") -> list[Row]:
         b = [d[key] for d in lobby if _value(d, key) is not None]
         w = [d[key] for d in mine if _value(d, key) is not None and d["won"]]
         lo = [d[key] for d in mine if _value(d, key) is not None and not d["won"]]
-        rows.append(Row(key, title, unit, _median(a), _median(b), _median(w), _median(lo),
+        step = 1000 / TICKRATE if unit == "ms" else 0.0
+        rows.append(Row(key, title, unit, _median(a, step), _median(b, step), _median(w, step), _median(lo, step),
                         _cmp(compare_groups(a, b, higher_is_better=False, comparisons=k)),
                         _cmp(compare_groups(w, lo, higher_is_better=False, comparisons=k)), len(a)))
     for key, title in RATES:

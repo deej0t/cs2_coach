@@ -71,3 +71,12 @@ def test_situation_who_saw_first_alone_multi():
     assert s["i_first"] and s["alone"] and s["multi"]
     s = ap.situation(_win(range(100), me_seen_from=999, opp_seen_from=30), ME, EN, 99)
     assert s["blind"] and s["he_first"]
+
+
+def test_median_of_tick_times_is_interpolated_within_the_tick():
+    from cs2_coach.aim_profile import _median
+    t = 1000 / 64
+    assert _median([10 * t] * 3 + [11 * t] * 4 + [12 * t] * 3, t) == 171.9        # symmetrisch: Stufenmitte
+    assert _median([10 * t] + [11 * t] * 4 + [12 * t] * 5, t) == 179.7            # Haelfte bis 11, Rest 12
+    assert _median([10 * t] * 5 + [11 * t] * 4 + [12 * t], t) < 171.9 - 1        # nach unten verschoben
+    assert _median([1.0, 2.0, 3.0]) == 2.0                                         # ohne Raster wie bisher
