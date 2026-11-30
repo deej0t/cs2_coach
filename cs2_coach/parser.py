@@ -674,15 +674,6 @@ def _assign_starting_sides(parser: DemoParser, player_lookup: dict[str, PlayerSt
         if sid in player_lookup:
             player_lookup[sid].team = "CT" if team_num == _INGAME_CT else "T"
 
-    # Players with no kills/deaths in first half: infer from teammates
-    # Group roster teams from parse_player_info (original team field stored before overwrite)
-    # Use already-assigned sides to propagate
-    roster_groups: dict[str, list[str]] = {}
-    for sid, stats in player_lookup.items():
-        # Original roster team was overwritten, but players on same team share the same
-        # team_num in kills. We can use the assigned sides to fill gaps.
-        pass
-
     # Second pass: players without kills might share a side with assigned teammates
     # Use kill events to find teammates (same team_num in same round)
     assigned = {sid for sid in side_votes if sid in player_lookup}

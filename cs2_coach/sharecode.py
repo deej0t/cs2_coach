@@ -596,7 +596,6 @@ def steam_login(
         ).json()
 
         # Check for errors (wrong code)
-        guard_data = guard_resp.get("response", {})
         if guard_resp.get("response") is None and "error" in str(guard_resp).lower():
             raise SteamLoginError("Ungueltiger Steam Guard Code.")
 
@@ -632,8 +631,6 @@ def _finalize_steam_login(
     access_token: str,
 ) -> None:
     """Set Steam session cookies using the obtained tokens."""
-    import requests as _requests
-    import hashlib
 
     # Generate a session ID
     import secrets
@@ -938,7 +935,7 @@ def fetch_gcpd_demo_urls(
 
             if cont_match and sessid and cont_match.group(1):
                 cont_token = cont_match.group(1)
-                _log(f"GCPD Token gefunden, lade Daten via AJAX...")
+                _log("GCPD Token gefunden, lade Daten via AJAX...")
 
                 # Das continue_token ist ein globaler Zeitcursor, kein
                 # Zaehler je Tab: alle Tabs starten mit demselben Wert und

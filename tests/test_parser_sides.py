@@ -12,7 +12,6 @@ MR12: Seitenwechsel nach Runde 12. team_num stammt aus den Kill-Events
 from __future__ import annotations
 
 import pandas as pd
-import pytest
 
 from cs2_coach.parser import PlayerStats, _assign_starting_sides, _INGAME_CT, _INGAME_T
 

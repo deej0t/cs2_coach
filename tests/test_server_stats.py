@@ -120,7 +120,7 @@ def test_streak_ends_on_death_to_bot():
 def test_online_respects_disconnect_and_instance():
     lines = ["#batch old 0 m", line(0, f'{DA} entered the game'),
              "#batch new 0 de_inferno", line(1, f'{DJ} entered the game'),
-             line(2, f'"Gast<5><[U:1:5]><>" entered the game'),
+             line(2, '"Gast<5><[U:1:5]><>" entered the game'),
              line(3, '"Gast<5><[U:1:5]><CT>" disconnected (reason "Disconnect")')]
     on = ss.online(ss.parse_lines(lines), datetime(2026, 10, 29, 23, 45))
     assert on == {"active": True, "players": ["dj"], "map": "de_inferno"}

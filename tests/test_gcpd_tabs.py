@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import json
 
-import pytest
 
 from cs2_coach import sharecode as SC
 
@@ -62,7 +61,6 @@ class PagedSession:
         return self._page_response(body, is_json=True)
 
     def _page_response(self, text, is_json=False):
-        outer = self
 
         class R:
             status_code = 200

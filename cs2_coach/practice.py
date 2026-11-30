@@ -355,7 +355,7 @@ def generate_practice_cfg(map_name: str, positions: dict,
     L += ["", "bot_stop 1", "",
           f"// ── Auto-Setup: {nb} Spots ──",
           *_cfg_autoplace_chain(spots), "",
-          f"// ── Peek-Positionen ──",
+          "// ── Peek-Positionen ──",
           *_cfg_peek_aliases(spots), "",
           "// ── Bot-Kontrolle ──",
           *_cfg_bot_toggle(), "",
@@ -391,7 +391,6 @@ def generate_retake_cfg(map_name: str, positions: dict,
     hold positions. You approach from your own kill position (entry point).
     """
     kills = positions.get("kills", [])
-    deaths = positions.get("deaths", [])
     if not kills:
         return f'// No kill data for {map_name}\necho "Keine Kill-Daten fuer {map_name}"\n'
 
@@ -424,7 +423,7 @@ def generate_retake_cfg(map_name: str, positions: dict,
     L += ["", "bot_stop 1", "",
           f"// ── Auto-Setup: {nb} Hold-Positionen ──",
           *_cfg_autoplace_chain(spots, done_extra="bot_stop 0; bot_dont_shoot 0; "), "",
-          f"// ── Peek-Positionen (deine Entry-Points) ──",
+          "// ── Peek-Positionen (deine Entry-Points) ──",
           *_cfg_peek_aliases(spots), "",
           "// ── Bot-Kontrolle ──",
           *_cfg_bot_toggle(), "",
@@ -572,7 +571,6 @@ def generate_challenge_cfg(map_name: str, positions: dict,
     - Goal: clear all bots as fast as possible
     """
     deaths = positions.get("deaths", [])
-    kills = positions.get("kills", [])
     clusters = _cluster_positions(deaths, radius=150.0)
     if not clusters:
         return f'// No data for {map_name}\n'
@@ -626,7 +624,7 @@ def generate_challenge_cfg(map_name: str, positions: dict,
     )
     L.append('alias "cs2c_setup" "noclip; cs2c_ab1"')
     L += ["",
-          f"// ── Peek-Positionen (Hilfe) ──",
+          "// ── Peek-Positionen (Hilfe) ──",
           *_cfg_peek_aliases(spots), "",
           "// ── Schwierigkeit ──",
           *_cfg_difficulty_aliases(), "",

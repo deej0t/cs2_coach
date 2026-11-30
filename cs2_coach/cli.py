@@ -517,7 +517,7 @@ def setup(ctx):
     if coach_dir and coach_dir.exists():
         console.print(f"[green]✓[/green] Coach-Ordner: {coach_dir}")
     else:
-        console.print(f"[yellow]○[/yellow] Coach-Ordner wird beim ersten Export erstellt")
+        console.print("[yellow]○[/yellow] Coach-Ordner wird beim ersten Export erstellt")
 
     console.print(f"\n[bold]Spieler:[/bold] {cfg.get('player_name', '(nicht gesetzt)')}")
     console.print(f"[bold]SteamID:[/bold] {cfg.get('steam_id', '(nicht gesetzt)')}")

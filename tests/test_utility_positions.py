@@ -9,7 +9,6 @@ nur wie viel.
 
 from __future__ import annotations
 
-import pytest
 
 from cs2_coach.obsidian import _UTIL_SHORT, _compact_utility_positions
 
