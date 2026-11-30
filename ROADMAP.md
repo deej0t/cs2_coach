@@ -3,7 +3,7 @@
 > Ziel: Das beste CS2-Coaching-Tool, das es je gab. Nicht nur Zahlen zeigen —
 > dem Spieler sagen WAS er trainieren soll, WIE, und ob es WIRKT.
 
-Stand: 2026-11-21. Die erste Fassung (August 2026, Phasen 1–8) steht in der Git-Historie; fast alles daraus ist gebaut oder bewusst verworfen.
+Stand: 2026-11-30. Die erste Fassung (August 2026, Phasen 1–8) steht in der Git-Historie; fast alles daraus ist gebaut oder bewusst verworfen.
 
 ---
 
@@ -28,6 +28,7 @@ Stand: 2026-11-21. Die erste Fassung (August 2026, Phasen 1–8) steht in der Gi
 | Tages-Briefing & Ziele | Ziel mit Vorher/Nachher, tägliche Nachricht | `/daily`, `/goals` |
 | Hebel-Suche | misst bei jedem Sync, was Siege von Niederlagen trennt — auch Duelle und Tode gegen die Lobby an derselben Stelle | `/hebel` |
 | Rundenwert | Siegwahrscheinlichkeit je Rundenzustand, Duellwert, teuerste Tode mit Sprungmarke | `winprob`, `duel_value`, `costly_moments` |
+| Schlüsselmomente in 3D | Kills/Tode als 3D-Szene mit Map, Spielermodellen, Aim-Spur, Granaten, Entschärfen und Storyline; Aim-/Positions-Profil über Serien | `#momente`, `/momente`, `/aim-profil` |
 | Live-Coach | GSI: frühe Granate im Full Buy, Match-Plan | `/live` |
 | Server-Training | `!training` (Duelle, Situation, Retake, Halten; Start 3 s vor dem Tod), `!granaten`, `!eichen`, Bot-Level 0–5, eigene Lineups, Trainingseffekt | `/training`, `/lineups` |
 | Server-Bestenliste | Elo, Rekorde, Ingame-Befehle, Spieler der Woche | `/server` |
@@ -51,7 +52,7 @@ Stand: 2026-11-21. Die erste Fassung (August 2026, Phasen 1–8) steht in der Gi
 
 | Was | Warum | Aufwand |
 |---|---|---|
-| **app.py weiter zerlegen** | ~9.850 Zeilen; 39 tote Variablen laut pyflakes. Jede Seite, die angefasst wird, in ein eigenes Modul ziehen. | laufend |
+| **app.py weiter zerlegen** | ~9.800 Zeilen; pyflakes meldet nichts mehr (tote Variablen am 2026-11-30 entfernt). Jede Seite, die angefasst wird, in ein eigenes Modul ziehen. | laufend |
 | **Mehr Matches** | Viele Vergleiche sind „noch nicht entscheidbar“ (Counter-Strafe: ab ca. 27 Matches). Kein Code — nur Spielen und Sync laufen lassen. | – |
 | **FACEIT-API** | Elo-Verlauf und FACEIT-Demos (die enthalten meist Voice, Valve-MM-Demos nie). | mittel |
 | **Clip-Integration** (Medal/Outplayed/OBS) | teuerste Tode und Highlights als Clip statt nur Demo-Tick. | hoch |
