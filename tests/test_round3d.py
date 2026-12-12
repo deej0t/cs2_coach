@@ -163,3 +163,13 @@ def test_arena_view_is_wired_into_round_player():
     assert "this.free = true" in (tpl / "moment_arena_js.html").read_text(encoding="utf-8")
     # Moment-Player bietet keine Arena an - dort gibt es kein Folgen und keine Teamleisten
     assert "'arena'" not in (tpl / "moment_theater.html").read_text(encoding="utf-8")
+
+
+def test_figures_turn_upper_body_before_feet():
+    """Figur: Beine haben eine eigene Richtung (Totzone, Nachdrehen), der Oberkoerper dreht zum Blick; Ducken weich."""
+    from pathlib import Path
+    js = (Path(__file__).resolve().parent.parent / "cs2_coach" / "web" / "templates" / "_partials"
+          / "moment_models_js.html").read_text(encoding="utf-8")
+    assert "updateFeet(" in js and "this.root.rotation.set(0, 0, this.footYaw" in js
+    assert "rotateWorld(this.bones.spine_1, _up, twist" in js
+    assert "want[pre + 'idle_crouch'] = (1 - moving) * dk" in js       # Ducken als Blend, nicht als Schalter

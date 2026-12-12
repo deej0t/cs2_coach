@@ -219,7 +219,7 @@ function playerMesh(team, isFocus) {
 // Figuren werden einmal je Moment gebaut und danach nur bewegt. Gezeichnet
 // wird mit der Bildrate des Bildschirms; die Positionen liegen mit 32 Hz vor
 // und werden dazwischen linear interpoliert (Winkel ueber den kuerzeren Weg).
-let figures = {}, ticks3d = [], loopOn = false, camFreeSet = false;
+let figures = {}, ticks3d = [], loopOn = false, camFreeSet = false, camToFollow = false;
 const _eye = new THREE.Vector3(), _end = new THREE.Vector3();
 
 function buildFigures() {
@@ -332,6 +332,7 @@ function flyInit(cv) {
     document.addEventListener('keydown', e => {
         if (!flyOn() || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
         if (e.code === 'KeyC') { if (mode === 'free') camFreeSet = false; e.preventDefault(); return; }
+        if (e.code === 'KeyV') { camToFollow = true; e.preventDefault(); return; }   // Kamera neben den gewaehlten Spieler
         if (FLY_KEYS.includes(e.code)) { fly.keys[e.code] = true; e.preventDefault(); }
     });
     document.addEventListener('keyup', e => { delete fly.keys[e.code]; });
@@ -532,6 +533,32 @@ function hurtOverlay(t, viewer) {
     if (cv.style.filter !== filt) cv.style.filter = filt;
 }
 
+// Kamera-Standpunkt neben einem Spieler mit freier Sicht: Winkel nacheinander probieren (vorn-seitlich zuerst),
+// Strahlen Kamera -> Fuesse/Brust/Kopf (Mitte und Schultern) gegen das Kollisionsmodell; ohne Treffer ist die Sicht frei
+const _ray = new THREE.Raycaster();
+function clearSpot(q) {
+    // nur die festen Flaechen (1. Kind) - das 2. Kind sind halbtransparente Clip-/Trigger-Volumen, die man nicht sieht
+    const geo = data && geoCache[data.map], solid = geo ? geo.children[0] : world;
+    let fallback = null;
+    for (const dist of [190, 130, 80]) {
+        for (const off of [140, -140, 90, -90, 180, 40, -40]) {
+            const a = (q.yaw + off) * Math.PI / 180;
+            const p = new THREE.Vector3(q.x + Math.cos(a) * dist, q.y + Math.sin(a) * dist, q.z + 95);
+            if (!fallback) fallback = p;
+            if (!solid) return p;
+            // Fuesse, Brust und Kopf, je Mitte und beide Schultern muessen frei sein - sonst steht er halb hinter einer Kante
+            const side = new THREE.Vector3(-Math.sin(a), Math.cos(a), 0);
+            const free = [8, 40, 64].every(h => [-14, 0, 14].every(w => {
+                const dir = new THREE.Vector3(q.x, q.y, q.z + h).addScaledVector(side, w).sub(p), len = dir.length();
+                _ray.set(p, dir.normalize()); _ray.far = len - 16;
+                return !_ray.intersectObject(solid, true).length;
+            }));
+            if (free) return p;
+        }
+    }
+    return fallback;
+}
+
 function followIdx(mo) { return window.km && window.km.follow != null ? window.km.follow : mo.me_idx; }
 
 // Arena: Saeule ueber dem Spieler, Hoehe/Schrift nach der Groesse der Map; der Verfolgte dicker und kraeftiger
@@ -674,6 +701,19 @@ function draw() {
     hurtOverlay(tNow, viewer);
     const chased = mode === 'chase' && chaseCam(A, B, f);
     const inArena = mode === 'arena' && arena && arena.active;
+    if (camToFollow && !view && !chased) {
+        // freie Kamera schraeg vor den gewaehlten Spieler (du, im Runden-Replay der verfolgte), Blick auf seine Brust;
+        // danach steht sie fest - so sieht man, wie er sich bewegt
+        camToFollow = false;
+        const q = pose(A[followIdx(mo)], B[followIdx(mo)], f);
+        if (q) {
+            camera.position.copy(clearSpot(q));
+            const dx = q.x - camera.position.x, dy = q.y - camera.position.y, dz = q.z + 40 - camera.position.z;
+            fly.yaw = Math.atan2(dy, dx) * 180 / Math.PI;
+            fly.pitch = -Math.atan2(dz, Math.hypot(dx, dy)) * 180 / Math.PI;
+            camFreeSet = true;
+        }
+    }
     if (inArena) {
         if (arena.free && !arenaFly) {
             // vom Kreisflug in die freie Kamera: Blick uebernehmen statt zu springen, Tempo passend zur Stadiongroesse
