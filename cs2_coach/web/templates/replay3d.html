@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}CS2 Coach — {{ _('3D-Replay') }}{% endblock %}
+{% block container_class %}container-wide{% endblock %}
+
+{% block content %}
+<h2>{{ _('3D-Replay') }}</h2>
+<p style="color: var(--color-neutral-500); font-size: 13px; margin-bottom: var(--space-4);">
+    {{ _('Eine ganze Runde aus der Demo in 3D: alle zehn Spieler, Killfeed und Teamleisten. Klick auf einen Namen, um ihm zu folgen – aus seinen Augen oder von hinten. Runden mit einem deiner Schlüsselmomente sind markiert und führen direkt zur Analyse.') }}
+</p>
+
+<form method="get" style="margin-bottom: var(--space-4);">
+    <select name="file" class="input" style="width:auto;" onchange="this.form.submit()">
+        {% for f in files %}<option value="{{ f }}" {% if f == chosen %}selected{% endif %}>{{ f }}</option>{% endfor %}
+    </select>
+    {% if chosen %}
+    <a class="btn btn-ghost" href="{{ url_for('view_export', filename=chosen) }}">{{ _('Zum Match') }}</a>
+    <a class="btn btn-ghost" href="{{ url_for('moments_page.page', file=chosen) }}">{{ _('Schlüsselmomente') }}</a>
+    {% endif %}
+</form>
+
+{% if not files %}
+<p>{{ _('Noch keine Exports vorhanden.') }}</p>
+{% elif not chosen %}
+<p>{{ _('Export nicht gefunden.') }}</p>
+{% else %}
+{% include '_partials/round_theater.html' %}
+{% endif %}
+{% endblock %}

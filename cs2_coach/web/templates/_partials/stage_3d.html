@@ -1,0 +1,71 @@
+{# 3D-/2D-Buehne der Szenen-Player (Schluesselmomente, Runden-Replay): Canvas fuer 3D, Ego-HUD und 2D,
+   Ansichtsknoepfe, Steuerungs-Legende. Die Element-IDs liest moment_3d_js / aim_trace_js.
+   views = [(Ansicht, Beschriftung, Taste), ...]  (Ansicht '2d' ist beim Laden aktiv)
+   recenter = Text zur Taste C (freie Kamera), nav = Text zu den Tasten N/P.
+   Einbinden mit: {% from '_partials/stage_3d.html' import stage_3d with context %} #}
+{% macro stage_3d(views, recenter, nav=None) %}
+<style>
+    /* Breitbild: der Player bricht aus der Inhaltsspalte aus (zentriert, bis 1760 px) */
+    .kt { --ktw: min(1760px, calc(100vw - 40px)); width: var(--ktw); margin-left: calc(50% - var(--ktw) / 2); }
+    .kt-player { background: var(--c-bg); border-radius: var(--radius-md); overflow: hidden; display: flex; flex-direction: column; }
+    .kt-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #9fb4c7; }
+    .kt-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .kt-stage #km-canvas { background: var(--c-bg); object-fit: contain; }
+    #km-aim-hud { pointer-events: none; }
+    /* Treffer/Tod in der Ego-Sicht: roter Rand, Staerke setzt moment_3d_js (hurtOverlay) */
+    #km-hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 2;
+               background: radial-gradient(ellipse at center, transparent 45%, var(--c-neg-a) 70%, rgba(242,103,108,.6) 100%); }
+    .kt-views { position: absolute; top: 10px; left: 10px; display: flex; gap: 0; z-index: 3; padding: 3px; border-radius: 9px;
+                background: var(--c-glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(220,230,245,.12); }
+    .kt-views button { background: transparent !important; border-color: transparent !important; border-radius: 6px; }
+    .kt-views button, .kt-ctl { background: rgba(0,0,0,0.6); color: var(--c-tx); border: 1px solid rgba(255,255,255,0.12);
+               border-radius: 6px; font-size: 12px; padding: 4px 9px; cursor: pointer; }
+    .kt-views button.btn-primary { background: var(--color-accent) !important; color: var(--c-bg); font-weight: 600; }
+    .kt-topright { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; z-index: 3; }
+    #km-3d-msg { position: absolute; top: 44px; left: 10px; font-size: 13px; color: #111; font-weight: 600; z-index: 3; }
+    .kt-legend { position: absolute; right: 10px; bottom: 60px; z-index: 3; background: rgba(0,0,0,0.72); color: var(--c-tx);
+                 font-size: 12px; padding: 8px 12px; border-radius: 8px; line-height: 1.7; display: none; }
+    .kt-legend kbd { display: inline-block; min-width: 18px; text-align: center; padding: 0 5px; margin-right: 2px;
+                     border-radius: 4px; background: var(--c-s3); border: 1px solid var(--c-line2); font-size: 11px; color: #fff; }
+    .kt-transport { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--c-s1); color: var(--c-tx); font-size: 12px; }
+    .kt-transport select { background: var(--c-s3); color: var(--c-tx); border: 1px solid var(--c-s3); border-radius: 6px; font-size: 12px; padding: 2px 6px; }
+    .kt-caption { position: absolute; left: 50%; bottom: 17%; transform: translate(-50%, 6px); z-index: 3; pointer-events: none;
+                  padding: 7px 16px; border-radius: 999px; font: 600 14px system-ui, sans-serif; color: #fff; opacity: 0;
+                  background: rgba(12,14,20,0.62); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+                  border: 1px solid rgba(255,255,255,0.14); transition: opacity .2s, transform .2s; white-space: nowrap; }
+    .kt-caption.on { opacity: 1; transform: translate(-50%, 0); }
+    .kt-caption.bad { border-color: rgba(248,113,113,0.7); } .kt-caption.good { border-color: rgba(74,222,128,0.7); }
+    .kt-views button, .kt-ctl { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); transition: background .15s; }
+    .kt-views button:hover, .kt-ctl:hover { background: rgba(30,34,44,0.85); }
+    #km-3d-wrap:fullscreen { border-radius: 0; }
+    #km-3d-wrap:fullscreen .kt-stage { aspect-ratio: auto; flex: 1 1 auto; }
+</style>
+            <div class="kt-stage">
+                <div id="km-3d-layer" style="position:absolute;inset:0;display:none;">
+                    <canvas id="km-3d"></canvas>
+                    <canvas id="km-aim-hud"></canvas>
+                    <div id="km-hurt"></div>
+                </div>
+                <canvas id="km-canvas" width="1024" height="1024"></canvas>
+                <div class="kt-views">
+                    {% for key, text, hk in views %}<button data-km-view="{{ key }}" title="{{ hk }}"{% if key == '2d' %} class="btn-primary"{% endif %}>{{ text }}</button>{% endfor %}
+                </div>
+                <div class="kt-topright">
+                    <button class="kt-ctl" id="kt-keys" title="{{ _('Steuerung') }} (H)">⌨ {{ _('Steuerung') }}</button>
+                    <button class="kt-ctl" id="km-3d-full" title="{{ _('Vollbild') }} (F)">⛶</button>
+                </div>
+                <div id="km-3d-msg"></div>
+                <div class="kt-caption" id="kt-caption"></div>
+                <div class="kt-legend" id="kt-legend">
+                    <div><kbd>Leertaste</kbd> {{ _('Abspielen / Pause') }}</div>
+                    <div><kbd>←</kbd><kbd>→</kbd> {{ _('¼ s zurück / vor') }} · <kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd> {{ _('1 Tick') }}</div>
+                    <div><kbd>N</kbd>/<kbd>P</kbd> {{ nav or _('nächster / voriger Wendepunkt') }} · <kbd>I</kbd> {{ _('Einblendungen an/aus') }}</div>
+                    <div>{% for key, text, hk in views %}<kbd>{{ hk }}</kbd> {{ text }} {% endfor %}· <kbd>F</kbd> {{ _('Vollbild') }} · <kbd>H</kbd> {{ _('Hilfe') }}</div>
+                    {{ caller() if caller else '' }}
+                    <div style="margin-top:4px;color:var(--c-focus);">{{ _('Freie Kamera') }}</div>
+                    <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {{ _('fliegen') }} · <kbd>E</kbd>/<kbd>Q</kbd> {{ _('hoch / runter') }}</div>
+                    <div><kbd>Shift</kbd> {{ _('schnell') }} · <kbd>Strg</kbd> {{ _('langsam') }} · {{ _('Maus ziehen: umsehen') }} · {{ _('Mausrad: Tempo') }}</div>
+                    <div><kbd>C</kbd> {{ recenter }}</div>
+                </div>
+            </div>
+{% endmacro %}

@@ -1,0 +1,419 @@
+{# Runden-Replay in 3D (/replay3d): ganze Runde, alle zehn Spieler, Teamleisten links/rechts,
+   Killfeed, Zeitleiste mit Kills, Bombe und deinen Schluesselmomenten.
+   Erwartet ``chosen`` (Export), ``strip`` (match_summary.strip), ``round_num``, ``maps3d``.
+   Die Szene zeichnet derselbe 3D-Player wie bei /momente (moment_3d_js); hier kommen nur
+   Wiedergabe, Leisten und "Spieler folgen" (km.follow) dazu. #}
+{% from '_partials/stage_3d.html' import stage_3d with context %}
+{% import '_partials/ui.html' as ui with context %}
+<style>
+    .rt-score { display: flex; align-items: center; justify-content: center; gap: 16px; margin-bottom: var(--space-2);
+                font-family: var(--font-heading); font-size: 13px; color: var(--color-neutral-500); }
+    .rt-score b { font-size: 26px; } .rt-score .ct { color: var(--c-ct); } .rt-score .t { color: var(--c-t); }
+    .rt-score .clock { font-size: 20px; color: var(--c-tx); min-width: 64px; text-align: center; }
+    .rt-score .clock.bomb { color: var(--c-neg); }
+    .rt-rounds { overflow-x: auto; margin-bottom: var(--space-3); }
+    .rt-rounds .rstrip { flex-wrap: nowrap; padding: 3px 2px 5px; }
+    .rt-rounds .rs[data-round] { cursor: pointer; flex: 0 0 auto; }
+    .rt-rounds .rs.active { outline: 2px solid var(--c-focus); outline-offset: 1px; }
+    .rt-rounds .rs .mo { position: absolute; top: -3px; right: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--c-focus); }
+    .rt-main { display: grid; grid-template-columns: 230px minmax(0, 1fr) 230px; gap: var(--space-3); align-items: start; }
+    @media (max-width: 1200px) { .rt-main { grid-template-columns: 1fr 1fr; } .rt-main .kt-player { grid-column: 1 / -1; order: -1; } }
+    .rt-team { background: var(--color-surface); border-radius: var(--radius-md); padding: 8px; font-size: 12px; }
+    .rt-team h4 { margin: 2px 4px 8px; font-size: 11px; letter-spacing: 0.08em; }
+    .rt-pl { padding: 6px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; margin-bottom: 4px; }
+    .rt-pl:hover { background: rgba(127,127,127,0.12); }
+    .rt-pl.sel { border-color: var(--c-focus); }
+    .rt-pl.dead { opacity: 0.42; }
+    .rt-pl .l1, .rt-pl .l2 { display: flex; justify-content: space-between; gap: 6px; align-items: baseline; }
+    .rt-pl .hp { font-family: ui-monospace, monospace; min-width: 24px; }
+    .rt-pl .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+    .rt-pl .nm.me { color: var(--c-focus); }
+    .rt-pl .money { color: var(--c-pos); font-family: ui-monospace, monospace; }
+    .rt-pl .bar { height: 3px; background: var(--c-s3); border-radius: 2px; margin: 3px 0; }
+    .rt-pl .bar i { display: block; height: 100%; border-radius: 2px; }
+    .rt-pl .l2 { color: var(--color-neutral-500); font-size: 11px; }
+    #km-3d-wrap.rt-wrap { position: relative; }
+    .rt-feed { position: absolute; top: 44px; right: 10px; z-index: 3; display: flex; flex-direction: column; align-items: flex-end;
+               gap: 3px; pointer-events: none; }
+    .rt-feed div { background: rgba(0,0,0,0.62); color: #fff; font-size: 12px; padding: 3px 8px; border-radius: 4px; white-space: nowrap; }
+    .rt-feed div.mine { box-shadow: inset 0 0 0 1px var(--c-focus); }
+    .rt-feed .w { color: #c8ccd4; margin: 0 6px; font-size: 11px; }
+    .rt-lane { background: var(--c-bg); padding: 2px 10px 10px; }
+    .rt-track { position: relative; height: 26px; cursor: pointer; user-select: none; }
+    .rt-track .rail { position: absolute; left: 0; right: 0; top: 11px; height: 4px; background: var(--c-s3); border-radius: 2px; }
+    .rt-track .prog { position: absolute; left: 0; top: 11px; height: 4px; background: var(--color-accent); border-radius: 2px; }
+    .rt-track .head { position: absolute; top: 4px; width: 2px; height: 18px; background: #fff; transform: translateX(-1px); }
+    .rt-track .mk { position: absolute; top: 2px; width: 6px; height: 6px; border-radius: 50%; transform: translateX(-3px); }
+    .rt-track .mk.bomb { top: 18px; border-radius: 1px; background: var(--c-neg); }
+    .rt-track .mo { position: absolute; top: 15px; width: 9px; height: 9px; transform: translateX(-4px) rotate(45deg); background: var(--c-focus); }
+    .rt-moments { font-size: 12px; margin: var(--space-2) 0 0; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+</style>
+
+<div class="kt" id="rt">
+    <div class="rt-score" id="rt-score"></div>
+    <div class="rt-rounds" id="rt-rounds">{{ ui.round_strip(strip, legend=False, big=True) }}</div>
+    <div class="rt-main">
+        <aside class="rt-team" id="rt-team-3"></aside>
+        <div class="kt-player rt-wrap" id="km-3d-wrap">
+            {% call stage_3d([('me', _('Deine Sicht'), '1'), ('follow', _('Spieler'), '2'), ('chase', _('Verfolger'), '3'), ('free', _('Frei'), '4'), ('2d', '2D', '5')],
+                             _('Kamera zurück zur Übersicht'), _('nächster / voriger Kill')) %}
+                <div><kbd>Tab</kbd> {{ _('nächster lebender Spieler') }} · {{ _('Klick auf einen Namen: folgen') }}</div>
+            {% endcall %}
+            <div class="rt-feed" id="rt-feed"></div>
+            <div class="kt-transport">
+                <button class="kt-ctl" id="km-play" title="{{ _('Leertaste') }}">▶</button>
+                <button class="kt-ctl" id="kt-restart" title="{{ _('Von vorn') }}">⟲</button>
+                <select id="km-speed">
+                    <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
+                    <option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option>
+                </select>
+                <span id="km-time" style="font-family:ui-monospace,monospace;"></span>
+                <label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" id="rt-auto" checked> {{ _('nächste Runde automatisch') }}</label>
+                <span id="km-title" style="margin-left:auto;font-weight:600;"></span>
+            </div>
+            <div class="rt-lane"><div class="rt-track" id="rt-track"></div></div>
+            <div id="km-aim" style="display:none;"><canvas id="km-aim-chart"></canvas><ul id="km-aim-list"></ul></div>
+        </div>
+        <aside class="rt-team" id="rt-team-2"></aside>
+    </div>
+    <div class="rt-moments" id="rt-moments"></div>
+    <p style="font-size:11px;color:var(--color-neutral-600);margin:8px 0 0;">{{ _('Rekonstruktion aus der Demo, kein Spielvideo. Blickwinkel ohne Rückstoß, Positionen mit 32 Bildern pro Sekunde.') }}</p>
+</div>
+
+<script>
+{% include '_partials/replay_scene_js.html' %}
+
+(function () {
+    var CT = uiColor('ct', '#9cc0f9'), T = uiColor('t', '#f1c27a');
+    // noLegend: "Frei" ist hier die Startansicht - die Legende soll nicht gleich die Szene verdecken
+    var km = { data: null, tick: 0, playing: false, last: 0, dirty: true, img: null, url: '', follow: null, events: [], turns: [], noLegend: true };
+    window.km = km;
+    var RT = {
+        file: {{ chosen|tojson }}, round: {{ round_num|int }}, strip: {{ strip|tojson }}, maps: {{ maps3d|tojson }},
+        tmpl: {{ url_for('round3d_page.scene', filename='XFILEX', round_num=0)|tojson }},
+        listUrl: {{ url_for('moments_page.moment_list', filename=chosen)|tojson }},
+        momentsPage: {{ url_for('moments_page.page', file=chosen)|tojson }},
+        page: {{ url_for('round3d_page.page')|tojson }},
+        radar: {{ url_for('static', filename='radars/')|tojson }},
+        mode: 'free', moments: [], feedOn: true, lastPanel: -1, feedKey: null, followSid: null, seq: 0,
+    };
+
+    function $(id) { return document.getElementById(id); }
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function fmt(s) { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+    function speed() { return parseFloat($('km-speed').value) || 1; }
+    function title(t) { $('km-title').textContent = t; }
+
+    // ── Daten-Index: Zeilen je Tick (dieselbe Form, die moment_3d_js und moment_hud_js lesen) ──
+    function indexRows(d) {
+        d._ticks = Object.keys(d.view3d || {}).map(Number).sort(function (a, b) { return a - b; });
+        d.byTick = {};
+        d._ticks.forEach(function (t) { var m = {}; d.view3d[t].forEach(function (r) { m[r[0]] = r; }); d.byTick[t] = m; });
+        d._idx = {}; d.players.forEach(function (p, i) { d._idx[p.steamid] = i; });
+        d._deathAt = {};
+        (d.kills || []).forEach(function (k) { if (d._deathAt[k.victim] === undefined) d._deathAt[k.victim] = k.tick; });
+    }
+    function rowsAt(d, t) {
+        var ts = d._ticks, lo = 0, hi = ts.length - 1;
+        if (!ts.length) return {};
+        if (t <= ts[0]) return d.byTick[ts[0]];
+        if (t >= ts[hi]) return d.byTick[ts[hi]];
+        while (hi - lo > 1) { var m = (lo + hi) >> 1; if (ts[m] <= t) lo = m; else hi = m; }
+        return d.byTick[ts[lo]];
+    }
+    function kmFrameAt(t) {
+        var fr = km.data.frames, lo = 0, hi = fr.length - 1;
+        if (hi < 0) return -1;
+        if (t <= fr[0].t) return 0;
+        if (t >= fr[hi].t) return hi;
+        while (hi - lo > 1) { var m = (lo + hi) >> 1; if (fr[m].t <= t) lo = m; else hi = m; }
+        return lo;
+    }
+    function isDead(i, t) {
+        var d = km.data, sid = d.players[i] && d.players[i].steamid, dt = d._deathAt[sid];
+        if (dt !== undefined && t >= dt) return true;
+        var r = rowsAt(d, t)[i];
+        return !r || r[6] <= 0;
+    }
+    function sideOf(i) { var s = (km.data.players[i] || {}).side; return s === 'T' ? 2 : (s === 'CT' ? 3 : 0); }
+
+    // ── Wiedergabe (aim_trace_js und moment_3d_js lesen kmRange/kmSeek/kmStop und km.tick) ──
+    function kmRange() { return km.data ? { start: km.data.start_tick, end: km.data.end_tick, focus: km.data.start_tick } : null; }
+    function kmSeek(t) {
+        if (!km.data) return;
+        km.tick = Math.max(km.data.start_tick, Math.min(km.data.end_tick, t));
+        km.dirty = true;
+    }
+    function kmPlay() {
+        if (!km.data) return;
+        if (km.tick >= km.data.end_tick) kmSeek(km.data.start_tick);
+        km.playing = true; km.last = performance.now();
+        $('km-play').textContent = '❚❚';
+    }
+    function kmStop() { km.playing = false; $('km-play').textContent = '▶'; km.dirty = true; }
+    window.kmRange = kmRange; window.kmSeek = kmSeek; window.kmStop = kmStop;
+
+    function loop(ts) {
+        if (km.data && km.playing) {
+            km.tick += Math.min(ts - km.last, 100) / 1000 * 64 * speed();
+            if (km.tick >= km.data.end_tick) { km.tick = km.data.end_tick; kmStop(); roundEnded(); }
+            km.dirty = true;
+        }
+        km.last = ts;
+        if (km.data && km.dirty) { render(); km.dirty = false; }
+        requestAnimationFrame(loop);
+    }
+
+    function roundEnded() {
+        if (!$('rt-auto').checked) return;
+        var nx = RT.strip.find(function (r) { return r.round === RT.round + 1; });
+        if (nx) setTimeout(function () { if (!km.playing) loadRound(nx.round); }, 1500);
+    }
+
+    function render() {
+        var d = km.data, t = km.tick;
+        $('km-time').textContent = fmt((t - d.start_tick) / 64) + ' / ' + fmt((d.end_tick - d.start_tick) / 64);
+        scoreBar(t);
+        var cv = $('km-canvas');
+        if (cv.style.display !== 'none') {
+            var fi = kmFrameAt(t);
+            if (fi >= 0) rpDrawScene(cv, d, fi, km.img, { util: true, names: true });
+        }
+        autoFollow(t);
+        var slot = Math.floor(t / 16);   // Leisten 4x je Sekunde, nicht in jedem Bild
+        if (slot !== RT.lastPanel) { RT.lastPanel = slot; panels(t); }
+        feed(t);
+        trackHead(t);
+    }
+
+    // ── Spielstand, Rundenuhr, Bombe ──
+    function scoreBar(t) {
+        var d = km.data, cl = null, h = d.hud || {};
+        (h.clock || []).forEach(function (c) { if (c[0] <= t) cl = c; });
+        cl = cl || (h.clock || [])[0];
+        var clock = cl && cl[1] != null ? fmt(Math.ceil(cl[1])) : '', bomb = false;
+        if (h.bomb_tick && t >= h.bomb_tick && (h.bomb_end == null || t <= h.bomb_end)) {
+            bomb = true; clock = '💣 ' + Math.max(0, 40 - (t - h.bomb_tick) / 64).toFixed(0);
+        }
+        var me = d.moment.me_idx != null ? d.players[d.moment.me_idx] : null;
+        $('rt-score').innerHTML = '<span class="ct">CT</span><b class="ct">' + esc(cl ? cl[2] : '') + '</b>'
+            + '<span class="clock' + (bomb ? ' bomb' : '') + '">' + esc(clock) + '</span>'
+            + '<b class="t">' + esc(cl ? cl[3] : '') + '</b><span class="t">T</span>'
+            + '<span>· Runde ' + RT.round + (me && me.side ? ' · du: ' + esc(me.side) : '') + '</span>';
+    }
+
+    // ── Teamleisten ──
+    function kadAt(t) {
+        var d = km.data, out = {};
+        Object.keys(d.kad_before || {}).forEach(function (s) { out[s] = d.kad_before[s].slice(); });
+        var add = function (s, k) { if (s) (out[s] = out[s] || [0, 0, 0])[k]++; };
+        (d.kills || []).forEach(function (k) {
+            if (k.tick > t) return;
+            add(k.victim, 2);
+            if (k.attacker && k.attacker !== k.victim) add(k.attacker, 0);
+            add(k.assister, 1);
+        });
+        return out;
+    }
+    function panels(t) {
+        var d = km.data, rows = rowsAt(d, t), kad = kadAt(t), by = { 2: [], 3: [] };
+        d.players.forEach(function (p, i) { var s = sideOf(i); if (by[s]) by[s].push(i); });
+        [3, 2].forEach(function (side) {
+            var alive = by[side].filter(function (i) { return !isDead(i, t); }).length;
+            var html = '<h4 style="color:' + (side === 3 ? CT : T) + '">' + (side === 3 ? 'CT' : 'T') + ' · ' + alive + ' ' + 'lebend</h4>';
+            by[side].forEach(function (i) {
+                var p = d.players[i], r = rows[i], dead = isDead(i, t), hp = dead ? 0 : (r ? r[6] : 0);
+                var k = kad[p.steamid] || [0, 0, 0];
+                var gear = r ? (r[12] > 0 ? (r[17] ? '🛡+' : '🛡') : '') + (r[18] ? ' ✂' : '') : '';
+                html += '<div class="rt-pl' + (i === km.follow ? ' sel' : '') + (dead ? ' dead' : '') + '" data-idx="' + i + '">'
+                    + '<div class="l1"><span class="hp">' + (dead ? '✝' : hp) + '</span><span class="nm' + (p.is_target ? ' me' : '') + '">' + esc(p.name) + '</span>'
+                    + '<span class="money">$' + (r ? r[15] : 0) + '</span></div>'
+                    + '<div class="bar"><i style="width:' + hp + '%;background:' + (side === 3 ? CT : T) + '"></i></div>'
+                    + '<div class="l2"><span>' + esc(r && !dead ? r[10] : '') + ' ' + gear + '</span><span>' + k[0] + '/' + k[1] + '/' + k[2] + '</span></div></div>';
+            });
+            $('rt-team-' + side).innerHTML = html;
+        });
+    }
+    function follow(i, keepMode) {
+        if (!km.data || km.data.players[i] === undefined) return;
+        km.follow = i; RT.followSid = km.data.players[i].steamid; RT.lastPanel = -1; km.dirty = true;
+        if (!keepMode && RT.mode !== 'follow' && RT.mode !== 'chase') view('follow');
+    }
+    ['rt-team-3', 'rt-team-2'].forEach(function (id) {
+        $(id).addEventListener('click', function (e) {
+            var el = e.target.closest('.rt-pl');
+            if (el) follow(Number(el.dataset.idx));
+        });
+    });
+    // Wem du folgst, der stirbt: nach der Todeskamera (~1,6 s) zum naechsten lebenden Mitspieler
+    function autoFollow(t) {
+        if ((RT.mode !== 'follow' && RT.mode !== 'chase') || km.follow == null) return;
+        var d = km.data, sid = d.players[km.follow].steamid, dt = d._deathAt[sid];
+        if (dt === undefined || t < dt + 100) return;
+        var side = sideOf(km.follow);
+        var nx = d.players.map(function (p, i) { return i; }).find(function (i) { return sideOf(i) === side && !isDead(i, t); });
+        if (nx !== undefined) follow(nx, true);
+    }
+    function cycle(dir) {
+        var d = km.data, order = [];
+        [3, 2].forEach(function (s) { d.players.forEach(function (p, i) { if (sideOf(i) === s && !isDead(i, km.tick)) order.push(i); }); });
+        if (!order.length) return;
+        var at = order.indexOf(km.follow);
+        follow(order[(at + dir + order.length) % order.length]);
+    }
+
+    // ── Killfeed (in der Ego-Sicht zeichnet ihn das Spiel-HUD) ──
+    function feed(t) {
+        var box = $('rt-feed'), d = km.data;
+        var list = RT.feedOn && RT.mode !== 'me' && RT.mode !== 'follow'
+            ? (d.kills || []).filter(function (k) { return k.tick <= t && t - k.tick < 320; }).slice(-5) : [];
+        var key = list.map(function (k) { return k.tick + k.victim; }).join('|');
+        if (key === RT.feedKey) return;
+        RT.feedKey = key;
+        var me = d.moment.me_idx != null ? d.players[d.moment.me_idx].steamid : '';
+        var nm = function (sid) { var i = d._idx[sid]; return i === undefined ? '?' : '<span style="color:' + (sideOf(i) === 3 ? CT : T) + '">' + esc(d.players[i].name) + '</span>'; };
+        box.innerHTML = list.map(function (k) {
+            var flags = (k.headshot ? ' ⌖' : '') + (k.penetrated ? ' ⇶' : '') + (k.smoke ? ' ☁' : '') + (k.blind ? ' ◌' : '');
+            return '<div' + (k.attacker === me || k.victim === me ? ' class="mine"' : '') + '>'
+                + (k.attacker && k.attacker !== k.victim ? nm(k.attacker) : '') + '<span class="w">' + esc(k.weapon) + esc(flags) + '</span>' + nm(k.victim) + '</div>';
+        }).join('');
+    }
+
+    // ── Zeitleiste: Kills (gruen = Gegner faellt, rot = dein Team), Bombe, deine Schluesselmomente ──
+    function pct(t) { var d = km.data; return Math.max(0, Math.min(100, (t - d.start_tick) / Math.max(1, d.end_tick - d.start_tick) * 100)); }
+    function buildTrack() {
+        var d = km.data, tr = $('rt-track'), html = '<div class="rail"></div><div class="prog" id="rt-prog"></div>';
+        (d.kills || []).forEach(function (k) {
+            var i = d._idx[k.victim], team = i !== undefined ? d.players[i].team : 'unknown';
+            var col = team === 'enemy' ? 'var(--c-pos)' : (team === 'self' || team === 'mate' ? 'var(--c-neg)' : 'var(--c-tx3)');
+            var who = (d.players[d._idx[k.attacker]] || {}).name || '?', vic = (d.players[i] || {}).name || '?';
+            html += '<span class="mk" style="left:' + pct(k.tick) + '%;background:' + col + '" title="' + esc(who + ' → ' + vic + ' (' + k.weapon + ')') + '"></span>';
+        });
+        var h = d.hud || {};
+        if (h.bomb_tick) html += '<span class="mk bomb" style="left:' + pct(h.bomb_tick) + '%" title="Bombe gelegt"></span>';
+        roundMoments().forEach(function (m) {
+            html += '<span class="mo" style="left:' + pct(m.tick) + '%" title="' + esc(m.headline) + '"></span>';
+        });
+        html += '<div class="head" id="rt-head"></div>';
+        tr.innerHTML = html;
+        momentLinks();
+    }
+    function trackHead(t) {
+        var p = pct(t) + '%', pr = $('rt-prog'), hd = $('rt-head');
+        if (pr) pr.style.width = p;
+        if (hd) hd.style.left = p;
+    }
+    (function () {
+        var tr = $('rt-track'), down = false;
+        var seekAt = function (e) {
+            if (!km.data) return;
+            var r = tr.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+            kmSeek(km.data.start_tick + f * (km.data.end_tick - km.data.start_tick));
+        };
+        tr.addEventListener('mousedown', function (e) { down = true; kmStop(); seekAt(e); e.preventDefault(); });
+        window.addEventListener('mousemove', function (e) { if (down) seekAt(e); });
+        window.addEventListener('mouseup', function () { down = false; });
+    })();
+
+    // ── Schluesselmomente (teuerste Tode / wertvollste Kills) dieser Runde verlinken ──
+    function roundMoments() { return RT.moments.filter(function (m) { return m.round === RT.round; }); }
+    function momentLinks() {
+        var box = $('rt-moments'), ms = roundMoments();
+        if (!ms.length) { box.innerHTML = ''; return; }
+        box.innerHTML = '<span style="color:var(--color-neutral-500);">Schlüsselmoment in dieser Runde:</span>' + ms.map(function (m) {
+            var href = RT.momentsPage + '#momente?r=' + m.round + '&t=' + m.tick + '&k=' + m.kind;
+            return '<a class="btn btn-ghost" style="font-size:12px;" href="' + esc(href) + '">◆ ' + esc(m.headline) + ' – analysieren</a>';
+        }).join('');
+    }
+    function loadMoments() {
+        fetch(RT.listUrl).then(function (r) { return r.json(); }).then(function (j) {
+            RT.moments = j.items || [];
+            var rounds = {}; RT.moments.forEach(function (m) { rounds[m.round] = true; });
+            document.querySelectorAll('.rt-rounds .rs[data-round]').forEach(function (b) {
+                if (rounds[b.dataset.round] && !b.querySelector('.mo')) b.insertAdjacentHTML('beforeend', '<span class="mo"></span>');
+            });
+            if (km.data) buildTrack();
+        }).catch(function () {});
+    }
+
+    // ── Runde laden ──
+    function loadRound(n) {
+        kmStop();
+        RT.round = n;
+        document.querySelectorAll('.rt-rounds .rs[data-round]').forEach(function (b) { b.classList.toggle('active', Number(b.dataset.round) === n); });
+        var act = document.querySelector('.rt-rounds .rs.active');
+        if (act) act.scrollIntoView({ block: 'nearest', inline: 'center' });
+        title('Runde ' + n + ' — wird geladen...');
+        history.replaceState(null, '', RT.page + '?file=' + encodeURIComponent(RT.file) + '&r=' + n);
+        var url = RT.tmpl.replace('XFILEX', RT.file).replace(/\/0$/, '/' + n);
+        km.url = url + '?r=' + n;
+        var seq = ++RT.seq;
+        fetch(url).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (res) {
+            if (seq !== RT.seq) return;      // inzwischen andere Runde gewaehlt
+            if (!res.ok) { title(res.j.error || 'Fehler'); return; }
+            var d = res.j;
+            d.has_geo = RT.maps.has_geo; d.has_render = RT.maps.has_render;   // frisch statt aus dem Cache
+            indexRows(d);
+            km.data = d;
+            var fi = RT.followSid != null ? d._idx[RT.followSid] : undefined;
+            km.follow = fi !== undefined ? fi : d.moment.me_idx;
+            km.tick = d.start_tick; RT.lastPanel = -1; RT.feedKey = null;
+            title('Runde ' + n + (d.view3d_error ? ' · 3D nicht lesbar: ' + d.view3d_error : ''));
+            buildTrack();
+            if (window.km3d && RT.mode !== '2d') window.km3d.show(RT.mode);
+            km.img = new Image();
+            km.img.onload = km.img.onerror = function () { km.dirty = true; };
+            km.img.src = RT.radar + d.map + '.png';
+            km.dirty = true;
+            kmPlay();
+        }).catch(function (e) { title('Fehler: ' + e.message); });
+    }
+
+    // ── Bedienung ──
+    var VIEWS = ['me', 'follow', 'chase', 'free', '2d'];
+    function view(v) { var b = document.querySelector('[data-km-view="' + v + '"]'); if (b) b.click(); }
+    document.querySelectorAll('[data-km-view]').forEach(function (b) {
+        b.addEventListener('click', function () { RT.mode = b.dataset.kmView; RT.feedKey = null; km.dirty = true; });
+    });
+    document.querySelectorAll('.rt-rounds .rs[data-round]').forEach(function (b) { b.addEventListener('click', function () { loadRound(Number(b.dataset.round)); }); });
+    $('km-play').onclick = function () { if (km.playing) kmStop(); else kmPlay(); };
+    $('kt-restart').onclick = function () { if (km.data) { kmSeek(km.data.start_tick); kmPlay(); } };
+    $('kt-keys').onclick = function () { var l = $('kt-legend'); l.style.display = l.style.display === 'block' ? 'none' : 'block'; };
+    function jumpKill(dir) {
+        var ks = (km.data.kills || []).map(function (k) { return k.tick; });
+        var t = dir > 0 ? ks.find(function (x) { return x - 128 > km.tick + 2; }) : ks.slice().reverse().find(function (x) { return x - 128 < km.tick - 2; });
+        if (t !== undefined) { kmSeek(t - 128); }   // 2 s vor dem Kill
+    }
+    document.addEventListener('keydown', function (e) {
+        if (!km.data || /INPUT|SELECT|TEXTAREA/.test((e.target || {}).tagName || '')) return;
+        switch (e.code) {
+            case 'Space': if (km.playing) kmStop(); else kmPlay(); break;
+            case 'ArrowLeft': kmStop(); kmSeek(km.tick - (e.shiftKey ? 1 : 16)); break;
+            case 'ArrowRight': kmStop(); kmSeek(km.tick + (e.shiftKey ? 1 : 16)); break;
+            case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': case 'Digit5': view(VIEWS[Number(e.code.slice(5)) - 1]); break;
+            case 'Tab': cycle(e.shiftKey ? -1 : 1); break;
+            case 'KeyF': $('km-3d-full').click(); break;
+            case 'KeyH': $('kt-keys').click(); break;
+            case 'KeyN': jumpKill(1); break;
+            case 'KeyP': jumpKill(-1); break;
+            case 'KeyI': RT.feedOn = !RT.feedOn; RT.feedKey = null; km.dirty = true; break;
+            default: return;
+        }
+        e.preventDefault();
+    });
+
+    document.addEventListener('DOMContentLoaded', function () {
+        if (window.km3d && RT.maps.map) window.km3d.prefetch(RT.maps.map, RT.maps.has_render || 0);
+        if (window.kmModels) window.kmModels.prefetch();
+        var first = RT.strip.find(function (r) { return r.round === RT.round; }) || RT.strip[0];
+        loadRound(first ? first.round : RT.round);
+        loadMoments();
+        requestAnimationFrame(loop);
+    });
+})();
+</script>
+{% include '_partials/moment_hud_js.html' %}
+{% include '_partials/aim_trace_js.html' %}
+{% include '_partials/moment_models_js.html' %}
+{% include '_partials/moment_nades_js.html' %}
+{% include '_partials/moment_3d_js.html' %}

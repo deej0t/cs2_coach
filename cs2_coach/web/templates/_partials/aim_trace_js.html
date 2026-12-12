@@ -97,7 +97,7 @@
         if (cv.height !== h) cv.height = h;
         var c = cv.getContext('2d');
         c.clearRect(0, 0, w, h);
-        if ((mode === 'me' || mode === 'enemy') && window.kmHud) window.kmHud.draw(c, w, h, vp, t);
+        if ((mode === 'me' || mode === 'enemy' || mode === 'follow') && window.kmHud) window.kmHud.draw(c, w, h, vp, t);
         if (!aim || (mode !== 'me' && mode !== 'enemy')) return;
         var cx = w / 2, cy = h / 2, r = rowAt(t);
         if (pre) preAim(c, w, h, cx, cy, pre);

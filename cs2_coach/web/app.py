@@ -1946,6 +1946,8 @@ def create_app() -> Flask:
     app.register_blueprint(_levers_bp(load_config, lambda: _cfg_path()))
     from .moments_page import create_blueprint as _moments_bp
     app.register_blueprint(_moments_bp(load_config, lambda: _cfg_path()))
+    from .round3d_page import create_blueprint as _round3d_bp
+    app.register_blueprint(_round3d_bp(load_config, lambda: _cfg_path()))
     from .aim_profile_page import create_blueprint as _aim_bp
     app.register_blueprint(_aim_bp(load_config, lambda: _cfg_path()))
     from .users_page import create_blueprint as _users_bp

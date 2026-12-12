@@ -60,7 +60,7 @@ def strip(data: dict) -> list[dict]:
             out[-1]["gap"] = True
         prev = side or prev
         k = int(r.get("player_kills") or 0)
-        out.append({"won": bool(r.get("won")), "side": side, "gap": False, "kills": k,
+        out.append({"round": r.get("round"), "won": bool(r.get("won")), "side": side, "gap": False, "kills": k,
                     "title": f"Runde {r.get('round')} · {side} · {'gewonnen' if r.get('won') else 'verloren'}"
                              + (f" · {k} Kill(s)" if k else "") + (" · früh gestorben" if r.get("died_early") else "")})
     return out

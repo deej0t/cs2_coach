@@ -427,7 +427,7 @@
 {% include "_partials/match_compare.html" %}
 </section>
 <section class="ed-sec">
-<div class="ed-sec-h"><h3>{{ _('Schlüsselmomente') }}</h3><span>{{ _('Woran es lag – Szene für Szene') }}</span></div>
+<div class="ed-sec-h"><h3>{{ _('Schlüsselmomente') }}</h3><span>{{ _('Woran es lag – Szene für Szene') }} · <a href="{{ url_for('round3d_page.page', file=filename) }}">{{ _('ganzes Match als 3D-Replay') }}</a></span></div>
 <!-- ══════ Schlüsselmomente: Szene im Breitbild mit Zeitstrahl ══════ -->
 <div class="card elev-sm" id="momente" style="margin-bottom:var(--space-5);padding:var(--space-3);overflow:visible;background:none;box-shadow:none;">
     <div class="card-kicker" style="margin-bottom:10px;">{{ _('Schlüsselmomente') }}

@@ -9,6 +9,15 @@
 - **Storyline-Index** `.moments_cache/index/<sha(Export)>.json` (mit `clip_version`): `cached_clip` legt je Szene Urteil/Auslöser ab (auch bei Cache-Treffer, falls Index fehlt). Template-Global `moment_stories(file)` liest nur diesen Index → `ui.story_lines` auf dem Dashboard („Schlüsselmomente – woran es lag“, Link `#momente?r=&t=&k=`). Nie Berechnung beim Seitenaufbau; erscheint, sobald die Match-Seite die Szenen einmal vorgerechnet hat.
 - `scan_3d`-Zeilen sind positionsbasiert (Indizes im Docstring) – neue Felder nur anhängen. Inventar nur bei Änderung (None = unverändert). Uhr-Raster ab dem ersten Clip-Tick (Start kann ungerade sein).
 
+## 3D-Replay ganze Runde (`/replay3d`, `web/round3d_page.py`)
+- Szene = `build_round_replay` + `scan_3d` über **alle** Ticks Freeze-Ende…Rundenende (32 Hz) + `nades3d` + `scene_hud`. Kein Duell/Aim/Storyline. `moment` wird synthetisch gesetzt (`me_idx`, `killer_idx: None`, `clip` = ganze Runde, `all_tracers`), damit `moment_3d_js` unverändert zeichnet.
+- Gemessen lokal (Dust2, 210-MB-Demo): ~2 s/Runde (erste ~4 s wegen Events), gzip 150–220 KB. Cache `.moments_cache/round/<sha>.json.gz` (`ROUND3D_VERSION`), nach jedem Abruf wird die nächste Runde vorgerechnet.
+- `kad_before`: K/A/D aus Runden davor, ab erstem `round_freeze_end` (Warmup raus), Selbstmord nur Tod. Im Browser + Kills der Runde bis zum Tick.
+- `scene_hud.py` (Bombe, Entschärfen, Blendung, Killfeed-Flags) teilen sich `build_clip` und Runden-Replay; Umzug geprüft: alte vs. neue `build_clip`-Ausgabe identisch. `assister_steamid` ist ohne Assist NaN (float) → nie als "nan" weitergeben.
+- Player `_partials/round_theater.html`, Bühne (Canvas, Ansichtsknöpfe, Legende, `.kt`-Breite) geteilt über Makro `_partials/stage_3d.html` (auch `moment_theater`). Rundenstreifen = `ui.round_strip(big=True)` mit `data-round` aus `match_summary.strip`.
+- Ansichten in `moment_3d_js`: `follow` = Ego-Sicht von `km.follow` (Ego-HUD zeichnet auch dort), `chase` = Verfolger (Drehung geglättet). Ohne Duell steht „Frei“ über allen Lebenden, Höhe nach Streuung. Stirbt der Verfolgte, nach ~1,6 s nächster lebender Mitspieler. `km.noLegend` unterdrückt die Auto-Legende.
+- Killfeed-Cache: Rücksetzwert `null`, nie `''` – leere Kill-Liste hat ebenfalls den Schlüssel `''`, sonst blieb der Feed der vorigen Runde stehen.
+
 ## Assets (Unraid: `bash /boot/config/scripts/maps3d-export.sh [map…|models]`)
 - Source2Viewer-CLI 21.1 auf dem Host (`/mnt/user/appdata/s2v`), Spieldateien aus dem CS2-Container. Lokal geht dasselbe mit der Windows-CLI gegen `D:\SteamLibrary\…\csgo`.
 - `map3d.py`: Kollision (`world_physics`) → `.geo.gz` (1–16 MB), sofort sichtbar.

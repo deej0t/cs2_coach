@@ -393,9 +393,9 @@ function buildDeaths() {
             new THREE.MeshBasicMaterial({ color: uiColor('neg', '#F2676C'), transparent: true, opacity: 0, depthTest: false, side: THREE.DoubleSide }));
         ring.position.set(last[1], last[2], last[3] + 2); ring.renderOrder = 4; ring.visible = false;
         overlay.add(ring); tracers.push(ring); deaths[v].ring = ring;
-        // Strahl nur im Duell (du / dein Gegner): wer hat wen getroffen
+        // Strahl nur im Duell (du / dein Gegner): wer hat wen getroffen - im Runden-Replay bei jedem Kill
         const mo = data.moment;
-        if (kp && (v === mo.me_idx || v === mo.killer_idx)) {
+        if (kp && (v === mo.me_idx || v === mo.killer_idx || mo.all_tracers)) {
             const a = pose(kp, kp, 0), b = pose(last, last, 0);
             const ln = new THREE.Line(new THREE.BufferGeometry().setFromPoints([
                 new THREE.Vector3(a.x, a.y, a.z + (a.duck ? EYE_DUCK : EYE)),
@@ -508,6 +508,29 @@ function hurtOverlay(t, viewer) {
     if (cv.style.filter !== filt) cv.style.filter = filt;
 }
 
+// Aus wessen Augen: du, dein Gegner, oder (Runden-Replay) der Spieler in km.follow
+function viewerIdx(mo) {
+    if (mode === 'me') return mo.me_idx;
+    if (mode === 'enemy') return mo.killer_idx;
+    if (mode === 'follow') return window.km && window.km.follow != null ? window.km.follow : mo.me_idx;
+    return null;
+}
+
+// Verfolger: schraeg hinter dem Spieler in km.follow. Die Drehung wird geglaettet - der
+// Blickwinkel aus der Demo springt mit jeder Mausbewegung, die Kamera soll das nicht.
+const chase = { yaw: null, idx: null };
+function chaseCam(A, B, f) {
+    const i = window.km && window.km.follow != null ? window.km.follow : data.moment.me_idx;
+    const p = i != null ? pose(A[i], B[i], f) : null;
+    if (!p || p.hp <= 0 || (deaths[i] && currentTick() >= deaths[i].tick)) return false;
+    if (chase.idx !== i || chase.yaw === null) { chase.yaw = p.yaw; chase.idx = i; }
+    chase.yaw = lerpAngle(chase.yaw, p.yaw, 0.12);
+    const back = dirFrom(chase.yaw, 0).multiplyScalar(-150);
+    camera.position.set(p.x + back.x, p.y + back.y, p.z + (p.duck ? EYE_DUCK : EYE) + 34);
+    camera.lookAt(new THREE.Vector3(p.x, p.y, p.z + (p.duck ? EYE_DUCK : EYE)).add(dirFrom(chase.yaw, 8).multiplyScalar(220)));
+    return true;
+}
+
 function draw() {
     if (!renderer || !data || !data.byTick || !window.km.data || !ticks3d.length) return;
     const mo = data.moment;
@@ -523,7 +546,7 @@ function draw() {
         }
     }
     const [A, B, f] = sample(tNow);
-    const viewer = mode === 'me' ? mo.me_idx : (mode === 'enemy' ? mo.killer_idx : null);
+    const viewer = viewerIdx(mo);
     let activeDefuse = null, defuseHand = null;
     let view = null;
     for (const key in figures) {
@@ -597,21 +620,28 @@ function draw() {
         if (l.visible) l.material.opacity = 0.95 * (1 - age / TRACER_TICKS);
     });
     hurtOverlay(tNow, viewer);
-    if (!view && !camFreeSet && !deadView) {
-        // Frei / Zuschauer: die beiden Duellanten von schraeg oben, mit der Maus drehbar
-        const a = pose(A[mo.me_idx], B[mo.me_idx], f);
-        const b = pose(A[mo.killer_idx], B[mo.killer_idx], f) || a;
-        if (a) {
-            // schraeg von oben auf die Mitte der beiden, Blick dorthin
-            const tx = (a.x + b.x) / 2, ty = (a.y + b.y) / 2, tz = (a.z + b.z) / 2;
-            camera.position.set(tx - 500, ty - 500, tz + 650);
+    const chased = mode === 'chase' && chaseCam(A, B, f);
+    if (!view && !camFreeSet && !deadView && !chased) {
+        // Frei / Zuschauer: die beiden Duellanten von schraeg oben, mit der Maus drehbar.
+        // Ohne Duell (Runden-Replay): alle Lebenden aus groesserer Hoehe
+        const duel = mo.killer_idx != null;
+        const pts = (duel ? [mo.me_idx, mo.killer_idx] : Object.keys(figures).map(Number))
+            .map(i => (i != null ? pose(A[i], B[i], f) : null)).filter(p => p && (duel || p.hp > 0));
+        if (pts.length) {
+            // schraeg von oben auf die Mitte, Blick dorthin
+            const tx = pts.reduce((s, p) => s + p.x, 0) / pts.length, ty = pts.reduce((s, p) => s + p.y, 0) / pts.length,
+                  tz = pts.reduce((s, p) => s + p.z, 0) / pts.length;
+            // ohne Duell: Hoehe nach der Streuung, damit alle Lebenden ins Bild passen (Spawns ~3000 u auseinander)
+            const spread = duel ? 0 : Math.max(...pts.map(p => Math.hypot(p.x - tx, p.y - ty)));
+            const up = duel ? 650 : Math.min(4200, Math.max(1100, spread * 1.5)), back = duel ? 500 : up * 0.3;
+            camera.position.set(tx - back, ty - back, tz + up);
             const dx = tx - camera.position.x, dy = ty - camera.position.y, dz = tz - camera.position.z;
             fly.yaw = Math.atan2(dy, dx) * 180 / Math.PI;
             fly.pitch = -Math.atan2(dz, Math.hypot(dx, dy)) * 180 / Math.PI;
         }
         camFreeSet = true;
     }
-    if (!view) flyStep();
+    if (!view && !chased) flyStep();
     renderer.render(scene, camera);
     if (viewModel) viewModel.render(renderer);
     aimOverlay(A, B, f, mode, view && view.p);
@@ -700,7 +730,7 @@ async function show(newMode) {
             camFreeSet = false;
             // beim ersten Mal die Steuerung zeigen
             const lg = document.getElementById('kt-legend');
-            if (lg && !show.legendShown) { lg.style.display = 'block'; show.legendShown = true; }
+            if (lg && !show.legendShown && !window.km.noLegend) { lg.style.display = 'block'; show.legendShown = true; }
         }
         resize();
         startLoop();

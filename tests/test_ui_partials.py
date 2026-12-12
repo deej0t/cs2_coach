@@ -49,7 +49,7 @@ def test_coach_css_is_served_and_linked(client):
 
 
 @pytest.mark.parametrize("name", ["moment_theater.html", "moment_story.html", "moment_timeline.html",
-                                  "replay_scene_js.html", "aim_trace_js.html"])
+                                  "replay_scene_js.html", "aim_trace_js.html", "round_theater.html", "stage_3d.html"])
 def test_semantic_colours_come_from_css(name):
     """Theater JS reads semantic colours via uiColor()/var(); hex only as fallback inside uiColor()."""
     src = (TPL / "_partials" / name).read_text(encoding="utf-8")
@@ -115,7 +115,11 @@ def test_death_is_visible_in_3d():
     js = (TPL / "_partials" / "moment_3d_js.html").read_text(encoding="utf-8")
     for name in ("function buildDeaths", "function corpse", "function deathCam", "function hurtOverlay", "buildDeaths();"):
         assert name in js, name
-    assert 'id="km-hurt"' in (TPL / "_partials" / "moment_theater.html").read_text(encoding="utf-8")
+    assert 'id="km-hurt"' in (TPL / "_partials" / "stage_3d.html").read_text(encoding="utf-8")
+    # beide Szenen-Player teilen die Buehne statt sie zu kopieren
+    for player in ("moment_theater.html", "round_theater.html"):
+        src = (TPL / "_partials" / player).read_text(encoding="utf-8")
+        assert "import stage_3d" in src and 'id="km-hurt"' not in src, player
 
 
 def test_mapshot_picks_stable_variant(client):
