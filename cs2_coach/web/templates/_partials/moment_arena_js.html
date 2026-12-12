@@ -1,13 +1,14 @@
 <script type="module">
 // Arena-Ansicht des 3D-Replays: die Map als Modell in der Mitte eines Stadions, von aussen betrachtet.
 // Kamera kreist um die Map (Maus ziehen = drehen, Mausrad = Zoom, C = Map-Mitte <-> verfolgter Spieler,
-// im Leerlauf langsame Kamerafahrt). Die Leinwand zeigt live die Ego-Sicht des verfolgten Spielers
+// im Leerlauf langsame Kamerafahrt). WASD/QE loest sie davon: freie Kamera (fliegt moment_3d_js), C = zurueck. Die Leinwand zeigt live die Ego-Sicht des verfolgten Spielers
 // (zweiter Render in eine Textur). Alles in Spieleinheiten, Z oben; gebaut einmal je Map aus deren Grenzen.
 import * as THREE from 'three';
 
 // Sitzbloecke wie im Stadion: gedeckte Pastelltoene, rein dekorativ (keine Bedeutungsfarben)
 const SEATS = [0x7fa3c9, 0x8fb996, 0xc98f8f, 0xa99bc9, 0x7fb3b3, 0xc9ab7f];
 const SECTORS = 12, ROWS = 9;
+const FLY = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function screenCaption(text) {
@@ -25,13 +26,14 @@ class Arena {
         this.active = false; this.group = null; this.key = null;
         this.center = new THREE.Vector3(); this.target = new THREE.Vector3(); this.R = 2000;
         this.theta = -2.2; this.phi = 0.62; this.dist = 0;
-        this.drag = false; this.lx = 0; this.ly = 0; this.idle = 0; this.last = 0; this.focus = false;
+        this.drag = false; this.lx = 0; this.ly = 0; this.idle = 0; this.last = 0; this.focus = false; this.free = false;
         this.frame = 0; this.caption = '';
         this.rt = new THREE.WebGLRenderTarget(640, 360);
         this.pov = new THREE.PerspectiveCamera(73.7, 16 / 9, 1, 20000);
         this.pov.up.set(0, 0, 1);
+        // Maus/Rad nur im Kreisflug - in der freien Kamera gehoeren sie der Flugsteuerung (moment_3d_js)
         canvas.addEventListener('mousedown', e => {
-            if (!this.active) return;
+            if (!this.active || this.free) return;
             this.drag = true; this.lx = e.clientX; this.ly = e.clientY; this.idle = performance.now(); e.preventDefault();
         });
         window.addEventListener('mouseup', () => { this.drag = false; });
@@ -42,13 +44,17 @@ class Arena {
             this.lx = e.clientX; this.ly = e.clientY; this.idle = performance.now();
         });
         canvas.addEventListener('wheel', e => {
-            if (!this.active) return;
+            if (!this.active || this.free) return;
             this.dist = clamp(this.dist * (e.deltaY < 0 ? 0.88 : 1 / 0.88), this.R * 0.2, this.R * 4);
             this.idle = performance.now(); e.preventDefault();
         }, { passive: false });
         document.addEventListener('keydown', e => {
             if (!this.active || /INPUT|SELECT|TEXTAREA/.test((e.target || {}).tagName || '')) return;
-            if (e.code === 'KeyC') { this.focus = !this.focus; this.idle = performance.now(); e.preventDefault(); }
+            if (e.code === 'KeyC') {
+                if (this.free) this.free = false;          // zurueck in den Kreisflug
+                else this.focus = !this.focus;
+                this.idle = performance.now(); e.preventDefault();
+            } else if (FLY.includes(e.code) && !e.ctrlKey && !e.altKey && !e.metaKey) this.free = true;   // Listener vor flyInit: die Taste zaehlt schon
         });
     }
 
@@ -131,7 +137,7 @@ class Arena {
 
     leave(camera) {
         if (!this.active) return;
-        this.active = false;
+        this.active = false; this.free = false;
         if (this.group) this.group.visible = false;
         this.scene.background = this.saved.bg; this.scene.fog = this.saved.fog;
         camera.far = this.saved.far; camera.updateProjectionMatrix();
@@ -143,14 +149,16 @@ class Arena {
         if (!this.active) return;
         const now = performance.now(), dt = Math.min((now - (this.last || now)) / 1000, 0.1);
         this.last = now;
-        if (!this.drag && now - this.idle > 5000) this.theta += dt * 0.05;     // Kamerafahrt im Leerlauf
-        const goal = this.focus && pov ? pov.feet : this.center;
-        this.target.lerp(goal, 0.08);
-        const d = this.focus && pov ? Math.min(this.dist, this.R * 0.9) : this.dist;
-        camera.position.set(this.target.x + d * Math.cos(this.phi) * Math.cos(this.theta),
-                            this.target.y + d * Math.cos(this.phi) * Math.sin(this.theta),
-                            this.target.z + d * Math.sin(this.phi));
-        camera.lookAt(this.target);
+        if (!this.free) {                                 // freie Kamera: moment_3d_js fliegt selbst
+            if (!this.drag && now - this.idle > 5000) this.theta += dt * 0.05;     // Kamerafahrt im Leerlauf
+            const goal = this.focus && pov ? pov.feet : this.center;
+            this.target.lerp(goal, 0.08);
+            const d = this.focus && pov ? Math.min(this.dist, this.R * 0.9) : this.dist;
+            camera.position.set(this.target.x + d * Math.cos(this.phi) * Math.cos(this.theta),
+                                this.target.y + d * Math.cos(this.phi) * Math.sin(this.theta),
+                                this.target.z + d * Math.sin(this.phi));
+            camera.lookAt(this.target);
+        }
         const cap = pov ? 'Ego-Sicht · ' + pov.name : 'kein Spieler gewählt';
         if (cap !== this.caption) {
             this.caption = cap;

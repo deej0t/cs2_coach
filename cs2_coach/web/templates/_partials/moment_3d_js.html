@@ -10,7 +10,7 @@ const VFOV = 73.7;           // vertikal zu 106° horizontal bei 16:9 (CS2-Stand
 const EYE = 64, EYE_DUCK = 46;
 const geoCache = {};
 
-let nades = null, ghost = null, bomb = null, arena = null, beacons = null;
+let nades = null, ghost = null, bomb = null, arena = null, beacons = null, arenaFly = false;
 
 // Gelegte Bombe: C4-Modell an der Legestelle, rotes Blinken bis Entschaerfen/Explosion
 function bombUpdate(t) {
@@ -310,9 +310,11 @@ function currentTick() {
 
 // ── Freie Kamera: fliegen mit WASD, umsehen mit gezogener Maus ───────────
 const fly = { yaw: 45, pitch: 35, keys: {}, speed: 450, drag: false, lx: 0, ly: 0, last: 0 };
+// Fliegen: in "Frei" und in der Arena, sobald sie per WASD vom Kreisflug geloest ist
+function flyOn() { return mode === 'free' || (mode === 'arena' && !!arena && arena.free); }
 const FLY_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight'];
 function flyInit(cv) {
-    cv.addEventListener('mousedown', e => { if (mode !== 'free') return; fly.drag = true; fly.lx = e.clientX; fly.ly = e.clientY; e.preventDefault(); });
+    cv.addEventListener('mousedown', e => { if (!flyOn()) return; fly.drag = true; fly.lx = e.clientX; fly.ly = e.clientY; e.preventDefault(); });
     window.addEventListener('mouseup', () => { fly.drag = false; });
     window.addEventListener('mousemove', e => {
         if (!fly.drag) return;
@@ -320,16 +322,16 @@ function flyInit(cv) {
         fly.pitch = Math.max(-89, Math.min(89, fly.pitch + (e.clientY - fly.ly) * 0.2));
         fly.lx = e.clientX; fly.ly = e.clientY;
     });
-    cv.addEventListener('contextmenu', e => { if (mode === 'free') e.preventDefault(); });
+    cv.addEventListener('contextmenu', e => { if (flyOn()) e.preventDefault(); });
     cv.addEventListener('wheel', e => {
-        if (mode !== 'free') return;
+        if (!flyOn()) return;
         fly.speed = Math.max(50, Math.min(3000, fly.speed * (e.deltaY < 0 ? 1.2 : 1 / 1.2)));
         flash('Tempo ' + Math.round(fly.speed) + ' u/s');
         e.preventDefault();
     }, { passive: false });
     document.addEventListener('keydown', e => {
-        if (mode !== 'free' || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
-        if (e.code === 'KeyC') { camFreeSet = false; e.preventDefault(); return; }
+        if (!flyOn() || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+        if (e.code === 'KeyC') { if (mode === 'free') camFreeSet = false; e.preventDefault(); return; }
         if (FLY_KEYS.includes(e.code)) { fly.keys[e.code] = true; e.preventDefault(); }
     });
     document.addEventListener('keyup', e => { delete fly.keys[e.code]; });
@@ -672,7 +674,19 @@ function draw() {
     hurtOverlay(tNow, viewer);
     const chased = mode === 'chase' && chaseCam(A, B, f);
     const inArena = mode === 'arena' && arena && arena.active;
-    if (inArena) arena.update(camera, arenaPov(A, B, f, mo), arenaHide(mo), dirFrom);
+    if (inArena) {
+        if (arena.free && !arenaFly) {
+            // vom Kreisflug in die freie Kamera: Blick uebernehmen statt zu springen, Tempo passend zur Stadiongroesse
+            const d = camera.getWorldDirection(new THREE.Vector3());
+            fly.yaw = Math.atan2(d.y, d.x) * 180 / Math.PI;
+            fly.pitch = -Math.asin(Math.max(-1, Math.min(1, d.z))) * 180 / Math.PI;
+            fly.speed = Math.max(fly.speed, arena.R * 0.4); fly.last = 0;
+            flash('Freie Kamera – C: zurück zur Kamerafahrt');
+        }
+        arenaFly = arena.free;
+        arena.update(camera, arenaPov(A, B, f, mo), arenaHide(mo), dirFrom);
+        if (arena.free) flyStep();
+    }
     if (!view && !camFreeSet && !deadView && !chased && !inArena) {
         // Frei / Zuschauer: die beiden Duellanten von schraeg oben, mit der Maus drehbar.
         // Ohne Duell (Runden-Replay): alle Lebenden aus groesserer Hoehe

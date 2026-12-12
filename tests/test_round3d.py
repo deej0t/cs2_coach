@@ -158,5 +158,8 @@ def test_arena_view_is_wired_into_round_player():
     assert "('arena', _('Arena')" in rt
     js = (tpl / "moment_3d_js.html").read_text(encoding="utf-8")
     assert "window.kmArena.create(" in js and "arena.update(" in js and "arena.leave(camera)" in js
+    # freie Kamera in der Arena: WASD loest vom Kreisflug, Flugsteuerung greift dann auch dort
+    assert "function flyOn()" in js and "arena.free" in js
+    assert "this.free = true" in (tpl / "moment_arena_js.html").read_text(encoding="utf-8")
     # Moment-Player bietet keine Arena an - dort gibt es kein Folgen und keine Teamleisten
     assert "'arena'" not in (tpl / "moment_theater.html").read_text(encoding="utf-8")
