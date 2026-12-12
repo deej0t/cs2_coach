@@ -87,7 +87,7 @@ def test_story_index_roundtrip(tmp_path, monkeypatch):
 def test_defuse_windows_from_events():
     """Entschaerfen: Fenster je Versuch bis abort/defused; ohne Ende: 5 s mit Kit, 10 s ohne."""
     import pandas as pd
-    from cs2_coach.web.moments_page import _defuses
+    from cs2_coach.scene_hud import defuses as _defuses
 
     class P:
         ev = {"bomb_begindefuse": [{"tick": 1000, "user_steamid": "1", "haskit": True},
@@ -104,7 +104,7 @@ def test_defuse_windows_from_events():
 def test_defuse_ends_at_shot_without_abort_event():
     """Schiesst der Spieler mitten im Entschaerfen (ohne abortdefuse in der Demo), endet das Fenster beim Schuss."""
     import pandas as pd
-    from cs2_coach.web.moments_page import _defuses
+    from cs2_coach.scene_hud import defuses as _defuses
 
     class P:
         ev = {"bomb_begindefuse": [{"tick": 1000, "user_steamid": "1", "haskit": True},
