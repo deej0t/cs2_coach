@@ -10,7 +10,7 @@ const VFOV = 73.7;           // vertikal zu 106° horizontal bei 16:9 (CS2-Stand
 const EYE = 64, EYE_DUCK = 46;
 const geoCache = {};
 
-let nades = null, ghost = null, bomb = null;
+let nades = null, ghost = null, bomb = null, arena = null, beacons = null;
 
 // Gelegte Bombe: C4-Modell an der Legestelle, rotes Blinken bis Entschaerfen/Explosion
 function bombUpdate(t) {
@@ -73,6 +73,9 @@ function init() {
     scene.add(overlay);
     if (window.kmModels) viewModel = new window.kmModels.ViewModel(camera);
     if (window.kmNades) nades = window.kmNades.create(scene);
+    if (window.kmArena) arena = window.kmArena.create(scene, renderer, cv);   // Arena-Ansicht (nur Runden-Replay)
+    beacons = new THREE.Group();
+    scene.add(beacons);
     ghost = ghostSprite();
     scene.add(ghost);
     flyInit(cv);
@@ -134,6 +137,22 @@ function setWorld(g) {
     if (!g || world === g) return;
     if (world) scene.remove(world);
     world = g; scene.add(g);
+    if (arena && arena.active) arena.enter(arenaBounds(), camera);
+}
+
+// Grenzen der Map fuer das Stadion: das Kollisionsmodell (die texturierte Map kann Himmel/Kulisse weit draussen enthalten)
+function arenaBounds() { return (data && geoCache[data.map]) || world; }
+
+// Leuchtsaeule mit grossem Namen: in der Arena sind die Figuren aus der Entfernung sonst kaum zu finden
+function beaconMesh(team, name) {
+    const color = COLORS[team] || COLORS.unknown, b = new THREE.Group();
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 10), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7 }));
+    pillar.rotation.x = Math.PI / 2;     // Zylinder steht auf Y -> auf Z
+    const lb = label(name.slice(0, 12), color);
+    b.add(pillar, lb);
+    b.userData = { pillar, label: lb, base: lb.scale.clone() };
+    b.visible = false;
+    return b;
 }
 
 async function loadGeo(mapKey) {
@@ -205,6 +224,7 @@ const _eye = new THREE.Vector3(), _end = new THREE.Vector3();
 
 function buildFigures() {
     playersGroup.clear(); overlay.clear(); figures = {};
+    if (beacons) beacons.clear();
     const mo = data.moment;
     data.players.forEach((pl, i) => {
         const focus = i === mo.me_idx || i === mo.killer_idx;
@@ -222,7 +242,9 @@ function buildFigures() {
         }
         g.visible = false;
         playersGroup.add(g);
-        figures[i] = { g, ray, model: null };
+        const beacon = beaconMesh(pl.team, pl.name);
+        if (beacons) beacons.add(beacon);
+        figures[i] = { g, ray, model: null, beacon };
     });
     if (nades) nades.build(data.nades);
     ticks3d = Object.keys(data.view3d).map(Number).sort((a, b) => a - b);
@@ -508,6 +530,32 @@ function hurtOverlay(t, viewer) {
     if (cv.style.filter !== filt) cv.style.filter = filt;
 }
 
+function followIdx(mo) { return window.km && window.km.follow != null ? window.km.follow : mo.me_idx; }
+
+// Arena: Saeule ueber dem Spieler, Hoehe/Schrift nach der Groesse der Map; der Verfolgte dicker und kraeftiger
+function beaconUpdate(b, p, sel) {
+    const H = arena.R * 0.14, S = arena.R / 300, w = arena.R * (sel ? 0.016 : 0.008), u = b.userData;
+    b.visible = true;
+    b.position.set(p.x, p.y, p.z + 72);
+    u.pillar.scale.set(w, H, w);
+    u.pillar.position.z = H / 2;
+    u.pillar.material.opacity = sel ? 1 : 0.6;
+    u.label.scale.set(u.base.x * S, u.base.y * S, 1);
+    u.label.position.z = H + u.base.y * S * 0.7;
+}
+
+// Ego-Sicht fuer die Leinwand: der verfolgte Spieler, solange er lebt
+function arenaPov(A, B, f, mo) {
+    const i = followIdx(mo), p = i != null ? pose(A[i], B[i], f) : null;
+    if (!p || p.hp <= 0 || (deaths[i] && currentTick() >= deaths[i].tick)) return null;
+    return { eye: new THREE.Vector3(p.x, p.y, p.z + (p.duck ? EYE_DUCK : EYE)), yaw: p.yaw, pitch: p.pitch,
+             feet: new THREE.Vector3(p.x, p.y, p.z), name: data.players[i].name };
+}
+function arenaHide(mo) {
+    const fig = figures[followIdx(mo)];
+    return [beacons, fig && fig.g, fig && fig.model && fig.model.root];
+}
+
 // Aus wessen Augen: du, dein Gegner, oder (Runden-Replay) der Spieler in km.follow
 function viewerIdx(mo) {
     if (mode === 'me') return mo.me_idx;
@@ -551,6 +599,7 @@ function draw() {
     let view = null;
     for (const key in figures) {
         const i = Number(key), p = pose(A[i], B[i], f), fig = figures[i];
+        if (fig.beacon) fig.beacon.visible = false;
         if (!p || p.hp <= 0 || (deaths[i] && tNow >= deaths[i].tick)) {
             if (!(deaths[i] && corpse(fig, deaths[i], tNow))) {
                 fig.g.visible = false; if (fig.ray) fig.ray.visible = false;
@@ -560,6 +609,7 @@ function draw() {
         }
         fig.g.quaternion.identity();
         fig.g.visible = i !== viewer;   // eigene Figur ausblenden, die Kamera steht darin
+        if (mode === 'arena' && fig.beacon) beaconUpdate(fig.beacon, p, i === followIdx(mo));
         fig.g.position.set(p.x, p.y, p.z);
         const real = fig.model && fig.model.ok;
         fig.g.userData.body.visible = !real;
@@ -621,7 +671,9 @@ function draw() {
     });
     hurtOverlay(tNow, viewer);
     const chased = mode === 'chase' && chaseCam(A, B, f);
-    if (!view && !camFreeSet && !deadView && !chased) {
+    const inArena = mode === 'arena' && arena && arena.active;
+    if (inArena) arena.update(camera, arenaPov(A, B, f, mo), arenaHide(mo), dirFrom);
+    if (!view && !camFreeSet && !deadView && !chased && !inArena) {
         // Frei / Zuschauer: die beiden Duellanten von schraeg oben, mit der Maus drehbar.
         // Ohne Duell (Runden-Replay): alle Lebenden aus groesserer Hoehe
         const duel = mo.killer_idx != null;
@@ -641,7 +693,7 @@ function draw() {
         }
         camFreeSet = true;
     }
-    if (!view && !chased) flyStep();
+    if (!view && !chased && !inArena) flyStep();
     renderer.render(scene, camera);
     if (viewModel) viewModel.render(renderer);
     aimOverlay(A, B, f, mode, view && view.p);
@@ -726,6 +778,7 @@ async function show(newMode) {
             await buildModels();
         }
         msg.textContent = '';
+        if (arena) { if (newMode === 'arena') arena.enter(arenaBounds(), camera); else arena.leave(camera); }
         if (newMode === 'free') {
             camFreeSet = false;
             // beim ersten Mal die Steuerung zeigen

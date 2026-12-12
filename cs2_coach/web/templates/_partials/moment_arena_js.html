@@ -1,0 +1,177 @@
+<script type="module">
+// Arena-Ansicht des 3D-Replays: die Map als Modell in der Mitte eines Stadions, von aussen betrachtet.
+// Kamera kreist um die Map (Maus ziehen = drehen, Mausrad = Zoom, C = Map-Mitte <-> verfolgter Spieler,
+// im Leerlauf langsame Kamerafahrt). Die Leinwand zeigt live die Ego-Sicht des verfolgten Spielers
+// (zweiter Render in eine Textur). Alles in Spieleinheiten, Z oben; gebaut einmal je Map aus deren Grenzen.
+import * as THREE from 'three';
+
+// Sitzbloecke wie im Stadion: gedeckte Pastelltoene, rein dekorativ (keine Bedeutungsfarben)
+const SEATS = [0x7fa3c9, 0x8fb996, 0xc98f8f, 0xa99bc9, 0x7fb3b3, 0xc9ab7f];
+const SECTORS = 12, ROWS = 9;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function screenCaption(text) {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 96;
+    const x = c.getContext('2d');
+    x.fillStyle = 'rgba(10,12,18,0.85)'; x.fillRect(0, 0, c.width, c.height);
+    x.font = 'bold 52px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = '#ffffff'; x.fillText(text, c.width / 2, c.height / 2 + 2);
+    return new THREE.CanvasTexture(c);
+}
+
+class Arena {
+    constructor(scene, renderer, canvas) {
+        this.scene = scene; this.renderer = renderer;
+        this.active = false; this.group = null; this.key = null;
+        this.center = new THREE.Vector3(); this.target = new THREE.Vector3(); this.R = 2000;
+        this.theta = -2.2; this.phi = 0.62; this.dist = 0;
+        this.drag = false; this.lx = 0; this.ly = 0; this.idle = 0; this.last = 0; this.focus = false;
+        this.frame = 0; this.caption = '';
+        this.rt = new THREE.WebGLRenderTarget(640, 360);
+        this.pov = new THREE.PerspectiveCamera(73.7, 16 / 9, 1, 20000);
+        this.pov.up.set(0, 0, 1);
+        canvas.addEventListener('mousedown', e => {
+            if (!this.active) return;
+            this.drag = true; this.lx = e.clientX; this.ly = e.clientY; this.idle = performance.now(); e.preventDefault();
+        });
+        window.addEventListener('mouseup', () => { this.drag = false; });
+        window.addEventListener('mousemove', e => {
+            if (!this.drag) return;
+            this.theta -= (e.clientX - this.lx) * 0.005;
+            this.phi = clamp(this.phi + (e.clientY - this.ly) * 0.005, 0.1, 1.45);
+            this.lx = e.clientX; this.ly = e.clientY; this.idle = performance.now();
+        });
+        canvas.addEventListener('wheel', e => {
+            if (!this.active) return;
+            this.dist = clamp(this.dist * (e.deltaY < 0 ? 0.88 : 1 / 0.88), this.R * 0.2, this.R * 4);
+            this.idle = performance.now(); e.preventDefault();
+        }, { passive: false });
+        document.addEventListener('keydown', e => {
+            if (!this.active || /INPUT|SELECT|TEXTAREA/.test((e.target || {}).tagName || '')) return;
+            if (e.code === 'KeyC') { this.focus = !this.focus; this.idle = performance.now(); e.preventDefault(); }
+        });
+    }
+
+    // Stadion aus den Grenzen der Map bauen (bounds = Objekt, dessen Box zaehlt: Kollisionsmodell bevorzugt)
+    build(bounds) {
+        if (this.group) { this.scene.remove(this.group); this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+        const box = new THREE.Box3().setFromObject(bounds), size = box.getSize(new THREE.Vector3());
+        box.getCenter(this.center);
+        const R = this.R = Math.max(size.x, size.y) / 2, cx = this.center.x, cy = this.center.y, z0 = box.min.z - 40;
+        this.center.z = box.min.z + size.z * 0.3;
+        this.target.copy(this.center);
+        this.dist = R * 1.9;
+        const g = this.group = new THREE.Group();
+        const r0 = R * 1.5, depth = R * 0.07, rise = R * 0.04;
+        // Boden und Leuchtring um das Spielfeld
+        const floor = new THREE.Mesh(new THREE.CircleGeometry(r0, 96), new THREE.MeshStandardMaterial({ color: 0x1b2030, roughness: 1 }));
+        floor.position.set(cx, cy, z0);
+        g.add(floor);
+        const ring = new THREE.Mesh(new THREE.RingGeometry(R * 1.28, R * 1.3, 160), new THREE.MeshBasicMaterial({ color: 0x6d5fd8, side: THREE.DoubleSide }));
+        ring.position.set(cx, cy, z0 + 2);
+        g.add(ring);
+        // Tribuene: Treppenprofil, einmal herumgedreht (Lathe dreht um Y -> auf Z kippen)
+        const pts = [new THREE.Vector2(r0, 0)];
+        for (let i = 0; i < ROWS; i++) {
+            const r = r0 + i * depth, z = (i + 1) * rise;
+            pts.push(new THREE.Vector2(r, z), new THREE.Vector2(r + depth, z));
+        }
+        pts.push(new THREE.Vector2(r0 + ROWS * depth, 0));
+        const stand = new THREE.Mesh(new THREE.LatheGeometry(pts, 160),
+            new THREE.MeshStandardMaterial({ color: 0x2a3142, roughness: 0.95, side: THREE.DoubleSide, flatShading: true }));
+        stand.rotation.x = Math.PI / 2;
+        stand.position.set(cx, cy, z0);
+        g.add(stand);
+        // Sitze: ein InstancedMesh, je Sektor eine Farbe, Gaenge zwischen den Sektoren frei
+        const seatW = depth * 0.32, seatD = depth * 0.35, seatH = rise * 0.6, slots = [];
+        for (let i = 0; i < ROWS; i++) {
+            const r = r0 + i * depth + depth * 0.55, n = Math.floor(2 * Math.PI * r / (seatW * 1.7));
+            for (let k = 0; k < n; k++) {
+                const a = k / n * Math.PI * 2, s = a / (Math.PI * 2) * SECTORS, sec = Math.floor(s);
+                if (s - sec < 0.05) continue;                      // Gang
+                slots.push([r, a, z0 + (i + 1) * rise + seatH / 2, sec]);
+            }
+        }
+        const seats = new THREE.InstancedMesh(new THREE.BoxGeometry(seatD, seatW, seatH),
+            new THREE.MeshStandardMaterial({ roughness: 0.8 }), slots.length);
+        const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 0, 1), one = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
+        slots.forEach(([r, a, z, sec], i) => {
+            m.compose(new THREE.Vector3(cx + r * Math.cos(a), cy + r * Math.sin(a), z), q.setFromAxisAngle(up, a), one);
+            seats.setMatrixAt(i, m);
+            seats.setColorAt(i, col.setHex(SEATS[sec % SEATS.length]));
+        });
+        g.add(seats);
+        // Leinwand ueber der Tribuene, gegenueber der Startkamera, zur Mitte gedreht
+        const sw = R * 0.95, sh = sw * 9 / 16, aS = this.theta + Math.PI, rS = r0 + ROWS * depth * 0.6;
+        const sz = z0 + ROWS * rise + sh * 0.75;
+        const pos = new THREE.Vector3(cx + rS * Math.cos(aS), cy + rS * Math.sin(aS), sz), look = new THREE.Vector3(cx, cy, sz);
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(sw * 1.04, sh * 1.06, R * 0.02), new THREE.MeshStandardMaterial({ color: 0x0c0f16 }));
+        frame.up.set(0, 0, 1); frame.position.copy(pos); frame.lookAt(look); frame.translateZ(-R * 0.012);
+        this.screen = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), new THREE.MeshBasicMaterial({ map: this.rt.texture, toneMapped: false }));
+        this.screen.up.set(0, 0, 1); this.screen.position.copy(pos); this.screen.lookAt(look);
+        this.label = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw * 96 / 1024), new THREE.MeshBasicMaterial({ transparent: true }));
+        this.label.up.set(0, 0, 1); this.label.position.copy(pos).add(new THREE.Vector3(0, 0, sh * 0.62)); this.label.lookAt(look.clone().setZ(this.label.position.z));
+        this.caption = '';
+        g.add(frame, this.screen, this.label);
+        g.visible = this.active;
+        this.scene.add(g);
+    }
+
+    enter(bounds, camera) {
+        if (!bounds) return;
+        if (this.key !== bounds.uuid) { this.key = bounds.uuid; this.build(bounds); }
+        if (!this.active) {
+            this.saved = { bg: this.scene.background, fog: this.scene.fog, far: camera.far };
+            this.scene.background = new THREE.Color(0x0b0e16);
+            this.scene.fog = null;                     // die Map ist hier weit weg - Nebel wuerde sie grau faerben
+            camera.far = this.R * 12; camera.updateProjectionMatrix();
+        }
+        this.active = true; this.group.visible = true; this.idle = 0;
+    }
+
+    leave(camera) {
+        if (!this.active) return;
+        this.active = false;
+        if (this.group) this.group.visible = false;
+        this.scene.background = this.saved.bg; this.scene.fog = this.saved.fog;
+        camera.far = this.saved.far; camera.updateProjectionMatrix();
+    }
+
+    // je Bild: Kamera setzen, Leinwand neu zeichnen. pov = {eye, yaw, pitch, feet, name} oder null;
+    // hide = Objekte, die in der Ego-Sicht stoeren (eigene Figur, Leuchtsaeulen)
+    update(camera, pov, hide, dirFrom) {
+        if (!this.active) return;
+        const now = performance.now(), dt = Math.min((now - (this.last || now)) / 1000, 0.1);
+        this.last = now;
+        if (!this.drag && now - this.idle > 5000) this.theta += dt * 0.05;     // Kamerafahrt im Leerlauf
+        const goal = this.focus && pov ? pov.feet : this.center;
+        this.target.lerp(goal, 0.08);
+        const d = this.focus && pov ? Math.min(this.dist, this.R * 0.9) : this.dist;
+        camera.position.set(this.target.x + d * Math.cos(this.phi) * Math.cos(this.theta),
+                            this.target.y + d * Math.cos(this.phi) * Math.sin(this.theta),
+                            this.target.z + d * Math.sin(this.phi));
+        camera.lookAt(this.target);
+        const cap = pov ? 'Ego-Sicht · ' + pov.name : 'kein Spieler gewählt';
+        if (cap !== this.caption) {
+            this.caption = cap;
+            if (this.label.material.map) this.label.material.map.dispose();
+            this.label.material.map = screenCaption(cap); this.label.material.needsUpdate = true;
+        }
+        this.screen.material.color.setHex(pov ? 0xffffff : 0x333333);
+        if (!pov || ++this.frame % 2) return;           // Leinwand mit halber Bildrate - spart den zweiten Render
+        this.pov.position.copy(pov.eye);
+        this.pov.lookAt(pov.eye.clone().add(dirFrom(pov.yaw, pov.pitch)));
+        const off = [this.group, ...hide.filter(Boolean)], was = off.map(o => o.visible);
+        off.forEach(o => { o.visible = false; });
+        const bg = this.scene.background;
+        this.scene.background = this.saved.bg;
+        this.renderer.setRenderTarget(this.rt);
+        this.renderer.render(this.scene, this.pov);
+        this.renderer.setRenderTarget(null);
+        this.scene.background = bg;
+        off.forEach((o, i) => { o.visible = was[i]; });
+    }
+}
+
+window.kmArena = { create: (scene, renderer, canvas) => new Arena(scene, renderer, canvas) };
+</script>

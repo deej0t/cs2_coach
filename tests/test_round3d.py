@@ -147,3 +147,16 @@ def test_replay3d_routes_never_5xx():
     assert c.get("/replay3d?file=gibtsnicht_coach.json&r=x").status_code in (200, 302)
     assert c.get("/api/replay3d/gibtsnicht_coach.json/1").status_code == 404
     assert c.get("/api/replay3d/..%2Fconfig.yaml/1").status_code == 404
+
+
+def test_arena_view_is_wired_into_round_player():
+    """Arena: Modul vor dem 3D-Player geladen (der erzeugt sie in init), Ansicht im Runden-Player waehlbar."""
+    from pathlib import Path
+    tpl = Path(__file__).resolve().parent.parent / "cs2_coach" / "web" / "templates" / "_partials"
+    rt = (tpl / "round_theater.html").read_text(encoding="utf-8")
+    assert rt.index("moment_arena_js.html") < rt.index("moment_3d_js.html")
+    assert "('arena', _('Arena')" in rt
+    js = (tpl / "moment_3d_js.html").read_text(encoding="utf-8")
+    assert "window.kmArena.create(" in js and "arena.update(" in js and "arena.leave(camera)" in js
+    # Moment-Player bietet keine Arena an - dort gibt es kein Folgen und keine Teamleisten
+    assert "'arena'" not in (tpl / "moment_theater.html").read_text(encoding="utf-8")

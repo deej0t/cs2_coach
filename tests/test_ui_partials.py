@@ -49,7 +49,8 @@ def test_coach_css_is_served_and_linked(client):
 
 
 @pytest.mark.parametrize("name", ["moment_theater.html", "moment_story.html", "moment_timeline.html",
-                                  "replay_scene_js.html", "aim_trace_js.html", "round_theater.html", "stage_3d.html"])
+                                  "replay_scene_js.html", "aim_trace_js.html", "round_theater.html", "stage_3d.html",
+                                  "moment_arena_js.html"])
 def test_semantic_colours_come_from_css(name):
     """Theater JS reads semantic colours via uiColor()/var(); hex only as fallback inside uiColor()."""
     src = (TPL / "_partials" / name).read_text(encoding="utf-8")

@@ -55,9 +55,11 @@
     <div class="rt-main">
         <aside class="rt-team" id="rt-team-3"></aside>
         <div class="kt-player rt-wrap" id="km-3d-wrap">
-            {% call stage_3d([('me', _('Deine Sicht'), '1'), ('follow', _('Spieler'), '2'), ('chase', _('Verfolger'), '3'), ('free', _('Frei'), '4'), ('2d', '2D', '5')],
+            {% call stage_3d([('me', _('Deine Sicht'), '1'), ('follow', _('Spieler'), '2'), ('chase', _('Verfolger'), '3'), ('free', _('Frei'), '4'), ('arena', _('Arena'), '5'), ('2d', '2D', '6')],
                              _('Kamera zurück zur Übersicht'), _('nächster / voriger Kill')) %}
                 <div><kbd>Tab</kbd> {{ _('nächster lebender Spieler') }} · {{ _('Klick auf einen Namen: folgen') }}</div>
+                <div style="margin-top:4px;color:var(--c-focus);">{{ _('Arena') }}</div>
+                <div>{{ _('Maus ziehen: drehen') }} · {{ _('Mausrad: Zoom') }} · <kbd>C</kbd> {{ _('Map-Mitte ↔ verfolgter Spieler') }} · {{ _('Leinwand = seine Ego-Sicht') }}</div>
             {% endcall %}
             <div class="rt-feed" id="rt-feed"></div>
             <div class="kt-transport">
@@ -95,7 +97,7 @@
         momentsPage: {{ url_for('moments_page.page', file=chosen)|tojson }},
         page: {{ url_for('round3d_page.page')|tojson }},
         radar: {{ url_for('static', filename='radars/')|tojson }},
-        mode: 'free', moments: [], feedOn: true, lastPanel: -1, feedKey: null, followSid: null, seq: 0,
+        mode: 'arena', moments: [], feedOn: true, lastPanel: -1, feedKey: null, followSid: null, seq: 0,
     };
 
     function $(id) { return document.getElementById(id); }
@@ -237,7 +239,8 @@
     function follow(i, keepMode) {
         if (!km.data || km.data.players[i] === undefined) return;
         km.follow = i; RT.followSid = km.data.players[i].steamid; RT.lastPanel = -1; km.dirty = true;
-        if (!keepMode && RT.mode !== 'follow' && RT.mode !== 'chase') view('follow');
+        // in der Arena bleiben: dort wechselt nur die Leinwand (Ego-Sicht) und die hervorgehobene Saeule
+        if (!keepMode && RT.mode !== 'follow' && RT.mode !== 'chase' && RT.mode !== 'arena') view('follow');
     }
     ['rt-team-3', 'rt-team-2'].forEach(function (id) {
         $(id).addEventListener('click', function (e) {
@@ -247,7 +250,7 @@
     });
     // Wem du folgst, der stirbt: nach der Todeskamera (~1,6 s) zum naechsten lebenden Mitspieler
     function autoFollow(t) {
-        if ((RT.mode !== 'follow' && RT.mode !== 'chase') || km.follow == null) return;
+        if ((RT.mode !== 'follow' && RT.mode !== 'chase' && RT.mode !== 'arena') || km.follow == null) return;
         var d = km.data, sid = d.players[km.follow].steamid, dt = d._deathAt[sid];
         if (dt === undefined || t < dt + 100) return;
         var side = sideOf(km.follow);
@@ -370,7 +373,7 @@
     }
 
     // ── Bedienung ──
-    var VIEWS = ['me', 'follow', 'chase', 'free', '2d'];
+    var VIEWS = ['me', 'follow', 'chase', 'free', 'arena', '2d'];
     function view(v) { var b = document.querySelector('[data-km-view="' + v + '"]'); if (b) b.click(); }
     document.querySelectorAll('[data-km-view]').forEach(function (b) {
         b.addEventListener('click', function () { RT.mode = b.dataset.kmView; RT.feedKey = null; km.dirty = true; });
@@ -390,7 +393,7 @@
             case 'Space': if (km.playing) kmStop(); else kmPlay(); break;
             case 'ArrowLeft': kmStop(); kmSeek(km.tick - (e.shiftKey ? 1 : 16)); break;
             case 'ArrowRight': kmStop(); kmSeek(km.tick + (e.shiftKey ? 1 : 16)); break;
-            case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': case 'Digit5': view(VIEWS[Number(e.code.slice(5)) - 1]); break;
+            case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4': case 'Digit5': case 'Digit6': view(VIEWS[Number(e.code.slice(5)) - 1]); break;
             case 'Tab': cycle(e.shiftKey ? -1 : 1); break;
             case 'KeyF': $('km-3d-full').click(); break;
             case 'KeyH': $('kt-keys').click(); break;
@@ -416,4 +419,5 @@
 {% include '_partials/aim_trace_js.html' %}
 {% include '_partials/moment_models_js.html' %}
 {% include '_partials/moment_nades_js.html' %}
+{% include '_partials/moment_arena_js.html' %}
 {% include '_partials/moment_3d_js.html' %}
