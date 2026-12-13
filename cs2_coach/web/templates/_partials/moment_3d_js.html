@@ -638,6 +638,16 @@ function chaseCam(A, B, f) {
     chase.yaw = lerpAngle(chase.yaw, p.yaw, 0.12);
     const back = dirFrom(chase.yaw, 0).multiplyScalar(-150);
     camera.position.set(p.x + back.x, p.y + back.y, p.z + (p.duck ? EYE_DUCK : EYE) + 34);
+    // nicht in die Wand: liegt zwischen Kopf und Kamera eine feste Flaeche, rueckt die Kamera davor.
+    // Nur mit Beschleunigungsstruktur (moment_shots_js baut sie) - ohne waere der Strahl je Bild zu teuer
+    const geo = data && geoCache[data.map], solid = geo && geo.children[0];
+    if (solid && solid.geometry.boundsTree) {
+        const from = new THREE.Vector3(p.x, p.y, p.z + (p.duck ? EYE_DUCK : EYE) + 10);
+        const dir = camera.position.clone().sub(from), len = dir.length();
+        _ray.set(from, dir.normalize()); _ray.far = len; _ray.firstHitOnly = true;
+        const hit = _ray.intersectObject(solid, false)[0];
+        if (hit) camera.position.copy(from).addScaledVector(dir, Math.max(12, hit.distance - 10));
+    }
     camera.lookAt(new THREE.Vector3(p.x, p.y, p.z + (p.duck ? EYE_DUCK : EYE)).add(dirFrom(chase.yaw, 8).multiplyScalar(220)));
     return true;
 }
