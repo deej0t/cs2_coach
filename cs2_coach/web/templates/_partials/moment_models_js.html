@@ -77,6 +77,27 @@ const _up = new THREE.Vector3(0, 0, 1);
 // Beine/Oberkoerper (Grad, Grad je Sekunde Spielzeit): Totzone im Stand, Nachdrehen, harte Grenze
 const FEET_LIMIT = 60, FEET_SETTLE = 8, FEET_MAX = 90, FEET_RATE_TURN = 300, FEET_RATE_MOVE = 540;
 function wrapDeg(a) { return ((a % 360) + 540) % 360 - 180; }
+// 8 Laufrichtungen gegen den Uhrzeigersinn ab vorn (so zaehlt der Winkel relativ zu den Beinen)
+const DIR8 = ['n', 'nw', 'w', 'sw', 's', 'se', 'e', 'ne'];
+// Tempo der Clips bei Rate 1 in Einheiten/s: Rueckwaertstempo des Standfusses (ball_L/R) im Browser gemessen,
+// fuer Gewehr, Pistole und Messer gleich. Die frueheren 64/60 liessen den Standfuss beim Rennen mit 217 u/s rutschen.
+const CLIP_SPEED = { run: 210, crouch: 87, walk: 113 };
+function ease(v, goal, step, reset) {
+    if (reset || v === undefined) return goal;
+    return v + Math.sign(goal - v) * Math.min(Math.abs(goal - v), step);
+}
+// Clip mit Rueckfall, falls er (noch) nicht exportiert ist: Gehen -> Rennen, Schraege -> gerade, Luft -> Stand.
+// Fehlende Clips einfach wegzulassen hiesse: das Gewicht fehlt und die Figur rutscht in die Grundpose.
+function clipName(name) {
+    const have = n => manifest && manifest.clips && manifest.clips[n];
+    if (have(name)) return name;
+    const m = name.match(/^(\w+?)_(run|walk|crouch|inair)_(\w+)$/);
+    if (!m) return name;
+    const [, cls, g, d] = m;
+    const tries = g === 'walk' ? [`${cls}_walk_${d[0]}`, `${cls}_run_${d}`, `${cls}_run_${d[0]}`]
+        : g === 'inair' ? [`${cls}_idle`] : [`${cls}_${g}_${d[0]}`];
+    return tries.find(have) || name;
+}
 const _k0 = new THREE.Vector3(), _k1 = new THREE.Vector3(), _tip = new THREE.Vector3();
 // Grip: the clips have no hand pose, so the fingers hung open. Per joint (0 = knuckle) in radians;
 // the right index finger stays straighter (trigger), the left hand only supports.
@@ -223,26 +244,37 @@ class Figure {
         this.duck = jump || this.duck === undefined ? duckGoal
             : this.duck + Math.sign(duckGoal - this.duck) * Math.min(Math.abs(duckGoal - this.duck), dt * 5);
         const dk = this.duck;
+        // Shift-Gehen und In-der-Luft kommen aus der Demo (is_walking / is_airborne), weich ueberblendet
+        this.walk = ease(this.walk, p.walk ? 1 : 0, dt * 4, jump);
+        this.air = ease(this.air, p.air ? 1 : 0, dt * 10, jump);
+        const wk = this.walk, air = this.air;
         this.root.position.set(p.x, p.y, p.z);
         this.root.rotation.set(0, 0, this.footYaw * Math.PI / 180);
-        // Laufrichtung relativ zu den Beinen (die Clips laufen im Rahmen der Wurzel): Anteile wie ein Blendspace
-        const rel = Math.atan2(vy, vx) - this.footYaw * Math.PI / 180;
-        const fw = Math.cos(rel), lf = Math.sin(rel);
-        const dirs = { n: Math.max(0, fw), s: Math.max(0, -fw), w: Math.max(0, lf), e: Math.max(0, -lf) };
-        const sum = dirs.n + dirs.s + dirs.w + dirs.e || 1;
-        const pre = wclass(p.wkey) + '_';
-        const want = {};
-        want[pre + 'idle'] = (1 - moving) * (1 - dk);
-        want[pre + 'idle_crouch'] = (1 - moving) * dk;
-        for (const d in dirs) {
-            want[pre + 'run_' + d] = moving * dirs[d] / sum * (1 - dk);
-            want[pre + 'crouch_' + d] = moving * dirs[d] / sum * dk;
+        // Laufrichtung relativ zu den Beinen (die Clips laufen im Rahmen der Wurzel), 8 Richtungen:
+        // die zwei benachbarten Clips anteilig - wie der Blendspace im Spiel
+        const rel = ((Math.atan2(vy, vx) * 180 / Math.PI - this.footYaw) % 360 + 360) % 360;
+        const sec = rel / 45, i0 = Math.floor(sec) % 8, fr = sec - Math.floor(sec);
+        const pre = wclass(p.wkey) + '_', want = {};
+        const add = (name, w) => { if (w > 0.001) { const n = clipName(pre + name); want[n] = (want[n] || 0) + w; } };
+        const ground = 1 - air;
+        add('idle', ground * (1 - moving) * (1 - dk));
+        add('idle_crouch', ground * (1 - moving) * dk);
+        for (const [d, w] of [[DIR8[i0], 1 - fr], [DIR8[(i0 + 1) % 8], fr]]) {
+            add('run_' + d, ground * moving * w * (1 - dk) * (1 - wk));
+            add('walk_' + d, ground * moving * w * (1 - dk) * wk);
+            add('crouch_' + d, ground * moving * w * dk);
         }
-        // Beinphase laeuft fortlaufend weiter (Tempowechsel ohne Sprung), beim Springen im Zeitstrahl neu
-        // Die Clips laufen bei Rate 1 mit ~64 (stehend) bzw. ~60 (geduckt) Einheiten/s - gemessen am
-        // Fuss mit Bodenkontakt. Schneller abspielen, sonst rutschen die Fuesse ueber den Boden.
-        const rate = Math.min(Math.max(speed / (64 - 4 * dk), 0.5), 4.2);
-        this.phase = jump ? t / 64 : (this.phase || 0) + dt * (moving > 0 ? rate : 1);
+        // in der Luft: Haltung je Richtung (4), bei wenig Tempo die stehende
+        const fw = Math.cos(rel * Math.PI / 180), lf = Math.sin(rel * Math.PI / 180), dsum = Math.abs(fw) + Math.abs(lf) || 1;
+        add('inair_stand', air * (1 - moving));
+        add(fw >= 0 ? 'inair_n' : 'inair_s', air * moving * Math.abs(fw) / dsum);
+        add(lf >= 0 ? 'inair_w' : 'inair_e', air * moving * Math.abs(lf) / dsum);
+        // Schrittphase normiert (0..1 je Zyklus): Clips verschiedener Laenge bleiben im Gleichschritt.
+        // Schrittlaenge je Gangart = Tempo bei Rate 1 (am Fuss mit Bodenkontakt gemessen) x Clipdauer;
+        // Zyklen je Sekunde = Tempo / Schrittlaenge - sonst rutschen die Fuesse ueber den Boden
+        const stride = this.stride(pre, dk, wk);
+        const cps = moving > 0 && stride ? Math.min(Math.max(speed / stride, 0.25), 3) : 0.5;
+        this.cycle = jump ? (t / 64) % 1 : ((this.cycle || 0) + dt * cps) % 1;
         this.lastT = t;
         // Grundhaltung der Knochen, die wir unten drehen - sonst summiert sich die Drehung Bild fuer Bild
         for (const n in this.rest) this.bones[n].quaternion.copy(this.rest[n]);
@@ -255,7 +287,7 @@ class Figure {
                 const w = want[name] || 0;
                 if (!act.isRunning()) act.play();
                 act.setEffectiveWeight(w);
-                if (w > 0) act.time = this.phase % act.getClip().duration;
+                if (w > 0) act.time = this.cycle * act.getClip().duration;
             }
             this.mixer.update(0);
         }
@@ -277,6 +309,19 @@ class Figure {
         if (p.kick) { rotateWorld(this.bones.spine_2, _axis, p.kick * 0.05); rotateWorld(this.bones.neck_0, _axis, p.kick * 0.03); }
         if (this.grip) applyGrip(this.grip);
         this.snapGrip();
+    }
+
+    // Schrittlaenge (Einheiten je Zyklus) der aktuellen Gangart-Mischung; null, solange kein Clip geladen ist
+    stride(pre, dk, wk) {
+        const len = (g, speed) => {
+            const n = clipName(pre + g + '_n');
+            if (this.actions[n] === undefined) this.action(n);      // Massstab-Clip nachladen (laeuft evtl. nur schraeg)
+            const a = this.actions[n];
+            return a ? speed * a.getClip().duration : null;
+        };
+        const run = len('run', CLIP_SPEED.run), walk = len('walk', CLIP_SPEED.walk) || run, crouch = len('crouch', CLIP_SPEED.crouch) || run;
+        if (!run) return null;
+        return run * (1 - dk) * (1 - wk) + walk * (1 - dk) * wk + crouch * dk;
     }
 
     // Beine wie im Spiel: beim Laufen zeigen sie zum Blick (Seitwaerts-/Rueckwaertsclips machen den Rest),

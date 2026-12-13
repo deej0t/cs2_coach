@@ -404,6 +404,7 @@ function pose(a, b, f) {
              side: a[8], wkey: (f < 0.5 ? a : b)[9] || '', wname: (f < 0.5 ? a : b)[10] || '',
              ammo: (f < 0.5 ? a : b)[11], armor: (f < 0.5 ? a : b)[12], flashed: !!(f < 0.5 ? a : b)[13],
              scoped: !!(f < 0.5 ? a : b)[14],
+             air: !!(f < 0.5 ? a : b)[20], walk: !!(f < 0.5 ? a : b)[21],      // aeltere Szenen: undefined -> false
              // Geschwindigkeit in Einheiten/s aus den beiden Stuetzstellen (2 Ticks Abstand)
              vel: [(b[1] - a[1]) * 32, (b[2] - a[2]) * 32] };
 }

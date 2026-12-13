@@ -172,7 +172,12 @@ def test_figures_turn_upper_body_before_feet():
           / "moment_models_js.html").read_text(encoding="utf-8")
     assert "updateFeet(" in js and "this.root.rotation.set(0, 0, this.footYaw" in js
     assert "rotateWorld(this.bones.spine_1, _up, twist" in js
-    assert "want[pre + 'idle_crouch'] = (1 - moving) * dk" in js       # Ducken als Blend, nicht als Schalter
+    assert "add('idle_crouch', ground * (1 - moving) * dk)" in js     # Ducken als Blend, nicht als Schalter
+    # 8 Richtungen, Gehen/In-der-Luft aus der Demo, fehlende Clips mit Rueckfall (nie Grundpose)
+    assert "const DIR8 = ['n', 'nw', 'w', 'sw', 's', 'se', 'e', 'ne']" in js and "function clipName(" in js
+    assert "this.walk = ease(this.walk, p.walk" in js and "this.air = ease(this.air, p.air" in js
+    # gemessene Clip-Tempi (Standfuss): mit den alten 64 u/s rutschte er beim Rennen mit 217 u/s
+    assert "const CLIP_SPEED = { run: 210, crouch: 87, walk: 113 }" in js
 
 
 def test_shots_take_exact_origin_and_match_hits_once():
