@@ -118,6 +118,9 @@ EXTRA_CLIPS = {
     "c4_draw": "equipment/c4/draw_c4", "c4_draw_crouch": "equipment/c4/draw_crouch_c4",
     "c4_plant": "equipment/c4/planting", "c4_plant_crouch": "equipment/c4/planting_crouch",
 }
+# Ego-Haltungen aus den Viewmodel-Animationen (Messer/Granate/C4 - deren Welt-Haltung laesst den Arm haengen)
+VIEW_CLIPS = {"vm_knife": "knife/_default_knife/idle_knife", "vm_nade": "grenade/_default_grenade/idle_grenade",
+              "vm_c4": "equipment/c4/idle_c4"}
 
 
 def clip_paths() -> dict[str, str]:
@@ -129,6 +132,7 @@ def clip_paths() -> dict[str, str]:
             if name:
                 out[f"act_{key}_{kind}"] = f"{base}{folder}/{name}.vnmclip"
     out.update({k: f"{base}{v}.vnmclip" for k, v in EXTRA_CLIPS.items()})
+    out.update({k: f"animation/anims/viewmodel/{v}.vnmclip" for k, v in VIEW_CLIPS.items()})
     return out
 
 

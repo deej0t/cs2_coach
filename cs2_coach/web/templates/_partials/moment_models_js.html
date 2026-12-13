@@ -434,10 +434,9 @@ class ViewModel {
             const fig = new Figure(side);
             if (!fig.ready) return null;
             await fig.ready;
-            // Messer/Granate/C4: deren Haltung aus der 3. Person laesst den Arm haengen - aus den Augen laege die
-            // Waffe unter dem Bildrand. Ego-Sicht daher mit den Armen vorn wie bei der Pistole (Waffe sitzt im Griff)
-            const pose = wclass(key) === 'knife' ? 'pistol' : wclass(key);
-            const act = await fig.action(pose + '_idle');
+            // eigene Ego-Haltung aus dem Spiel (Viewmodel-Clip), sonst die der Waffenklasse
+            const vm = NADES.has(key) ? 'vm_nade' : (key === 'c4' ? 'vm_c4' : (wclass(key) === 'knife' ? 'vm_knife' : null));
+            const act = await fig.action(vm && manifest.clips[vm] ? vm : (wclass(key) === 'knife' ? 'pistol' : wclass(key)) + '_idle');
             if (!fig.ok || !act || !fig.bones.wpn || !fig.bones.head_0) return null;
             act.play(); act.time = 0; fig.mixer.update(0);
             const w = weaponWrap(await load(f));
