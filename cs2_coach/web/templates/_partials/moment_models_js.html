@@ -46,7 +46,10 @@ function wfile(key, side) {
 // Waffe so verpacken, dass ihr Knochen "weapon" auf dem Elternknochen sitzt (wpn bzw. Viewmodel)
 function weaponWrap(gltf, anchor) {
     const sc = SkeletonUtils.clone(gltf.scene);
-    sc.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (/legacy/.test(o.name)) o.visible = false; } });
+    // Legacy-Netz nur ausblenden, wenn es eine HD-Fassung gibt - die Messer haben nur Legacy (waren sonst unsichtbar)
+    let hd = false;
+    sc.traverse(o => { if (o.isMesh && !/legacy/.test(o.name)) hd = true; });
+    sc.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (hd && /legacy/.test(o.name)) o.visible = false; } });
     let wb = null;
     // anchor: grip point (ag1_hand_r = where the agent's right hand holds it); default: weapon bone
     if (anchor) sc.traverse(o => { if (o.name === anchor) wb = o; });
@@ -403,7 +406,7 @@ class Figure {
 // ein Stueck nach vorne/rechts/unten geschoben, damit sie wie im Spiel unten rechts sitzt.
 // Kamera-Raum: -Z vorne, +Y oben, +X rechts. Spiel-Rahmen: +X vorne, +Y links, +Z oben.
 const G2C = new THREE.Matrix4().set(0, -1, 0, 0,  0, 0, 1, 0,  -1, 0, 0, 0,  0, 0, 0, 1);
-const VM_SHIFT = [3, -4, -5];   // vorne, links (negativ = rechts), oben (negativ = unten) in Spieleinheiten
+const VM_SHIFT = [3, -4, -5];
 class ViewModel {
     // Eigene Szene, gezeichnet nach der Welt mit frischem Tiefenpuffer (moment_3d_js):
     // Arme und Waffe verdecken sich richtig und stecken nie in Waenden - wie ein Viewmodel im Spiel.
@@ -431,11 +434,26 @@ class ViewModel {
             const fig = new Figure(side);
             if (!fig.ready) return null;
             await fig.ready;
-            const act = await fig.action(wclass(key) + '_idle');
+            // Messer/Granate/C4: deren Haltung aus der 3. Person laesst den Arm haengen - aus den Augen laege die
+            // Waffe unter dem Bildrand. Ego-Sicht daher mit den Armen vorn wie bei der Pistole (Waffe sitzt im Griff)
+            const pose = wclass(key) === 'knife' ? 'pistol' : wclass(key);
+            const act = await fig.action(pose + '_idle');
             if (!fig.ok || !act || !fig.bones.wpn || !fig.bones.head_0) return null;
             act.play(); act.time = 0; fig.mixer.update(0);
             const w = weaponWrap(await load(f));
-            fig.bones.wpn.add(w);
+            // wie bei der Figur: Griffpunkt der Waffe (ag1_hand_r) in die rechte Hand schieben - beim Messer
+            // liegt er weit vom Waffenknochen weg, die Klinge schwebte sonst ausserhalb des Bildes
+            const grip = new THREE.Group();
+            grip.add(w);
+            fig.bones.wpn.add(grip);
+            fig.root.updateMatrixWorld(true);
+            let gp = null;
+            w.traverse(o => { if (o.name === 'ag1_hand_r') gp = o; });
+            if (gp && fig.bones.hand_R) {
+                const a = grip.parent.worldToLocal(fig.bones.hand_R.getWorldPosition(new THREE.Vector3()));
+                const b = grip.parent.worldToLocal(gp.getWorldPosition(new THREE.Vector3()));
+                grip.position.copy(a.sub(b));
+            }
             let arms = 0;
             fig.root.traverse(o => {
                 if (!o.isMesh) return;
