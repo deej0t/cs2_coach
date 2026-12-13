@@ -23,7 +23,7 @@ from ..maps import MAP_RADAR_DATA
 from ..obsidian import export_sort_key
 from .moments_page import CACHE_DIR, MAX_EXPORTS, _export_dir, _load, _me
 
-ROUND3D_VERSION = 3         # erhoehen, wenn sich der Inhalt einer Runden-Szene aendert
+ROUND3D_VERSION = 5         # erhoehen, wenn sich der Inhalt einer Runden-Szene aendert
 _locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
 _warming: set[str] = set()
@@ -96,6 +96,7 @@ def build_round_scene(cfg: dict, cfg_path: Path, filename: str, round_num: int) 
     scene["kad_before"] = kad_before(p, t0)
     scene["shots"] = scene_hud.shots(p, scene["players"], t0, t1)
     scene["reloads"] = scene_hud.reloads(p, scene["players"], t0, t1)
+    scene["throws"] = scene_hud.throws(p, scene["players"], t0, t1)
     try:
         scene["nades"] = nades3d.scan(str(demo), t0, t1, parser=p)
     except Exception as e:  # noqa: BLE001 - ohne Granaten weiter

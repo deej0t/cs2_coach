@@ -16,6 +16,10 @@ const BASE = '{{ url_for("moments_page.model", name="NAME") }}';
 const MOVES = ['idle', 'idle_crouch', 'run_n', 'run_s', 'run_e', 'run_w', 'crouch_n', 'crouch_s', 'crouch_e', 'crouch_w'];
 const PISTOLS = new Set(['cz75a', 'deagle', 'elite', 'fiveseven', 'glock', 'hkp2000', 'p250', 'revolver', 'taser', 'tec9', 'usp_silencer']);
 const MELEE = new Set(['knife', 'c4', 'flashbang', 'hegrenade', 'smokegrenade', 'molotov', 'incgrenade', 'decoy']);
+const NADES = new Set(['flashbang', 'hegrenade', 'smokegrenade', 'molotov', 'incgrenade', 'decoy']);
+// Oberkoerper-Clips (models3d.ACTIONS/EXTRA_CLIPS) und ihr Gewicht gegen die Gang-Clips (deren Summe ist 1)
+const UPPER_CLIP = /^(act_|nade_|c4_)/, HOLD_W = 6, ACT_W = 12;
+const THROW_LEAD = 20;      // Wurf-Clip beginnt so viele Ticks vor dem Loslassen (weapon_fire)
 const S = 1 / 0.0254;
 const CONV = new THREE.Matrix4().set(0, 0, S, 0,  S, 0, 0, 0,  0, S, 0, 0,  0, 0, 0, 1);
 const loader = new GLTFLoader();
@@ -181,6 +185,10 @@ class Figure {
             this.rest = {};
             ['spine_1', 'spine_2', 'neck_0'].forEach(n => { if (this.bones[n]) this.rest[n] = this.bones[n].quaternion.clone(); });
             this.grip = setupGrip(body);
+            // Oberkoerper = alles ab der Wirbelsaeule (Arme, Kopf, Waffe): darauf wirken Halte-/Aktions-Clips
+            const spine = body.getObjectByName('spine_0') || body.getObjectByName('spine_1');
+            this.upperBones = new Set();
+            if (spine) spine.traverse(o => this.upperBones.add(o.name));
             this.mixer = new THREE.AnimationMixer(body);
             this.actions = {};
             this.ok = true;
@@ -198,6 +206,9 @@ class Figure {
         // ihre Drehung bleibt - sie traegt die Grundausrichtung des Modells
         const clip = g.animations[0].clone();
         clip.tracks = clip.tracks.filter(t => t.name !== 'root_motion.position');
+        // Aktionen/Halten nur auf dem Oberkoerper - die Beine bleiben beim Gang (wie die Ebenen im Spiel)
+        if (UPPER_CLIP.test(name) && this.upperBones && this.upperBones.size)
+            clip.tracks = clip.tracks.filter(t => this.upperBones.has(t.name.slice(0, t.name.lastIndexOf('.'))));
         this.actions[name] = this.mixer.clipAction(clip);
         return this.actions[name];
     }
@@ -269,6 +280,31 @@ class Figure {
         add('inair_stand', air * (1 - moving));
         add(fw >= 0 ? 'inair_n' : 'inair_s', air * moving * Math.abs(fw) / dsum);
         add(lf >= 0 ? 'inair_w' : 'inair_e', air * moving * Math.abs(lf) / dsum);
+        // Oberkoerper-Ebene: Halten (Granate/C4) und eine Aktion (Nachladen, Ziehen, Wurf, Legen) ueberstimmen
+        // die Gang-Clips auf Armen, Wirbelsaeule und Kopf (hohes Gewicht = fast ganz ihre Haltung)
+        const times = {}, cr = dk > 0.5 ? '_crouch' : '';
+        const held = NADES.has(p.wkey) ? 'nade_idle' : (p.wkey === 'c4' ? 'c4_idle' : null);
+        if (held && manifest.clips[held + cr]) { want[held + cr] = (want[held + cr] || 0) + HOLD_W; times[held + cr] = t / 64; }
+        if (jump) this.drawAt = null;
+        else if (this.lastKey !== undefined && p.wkey && p.wkey !== this.lastKey) this.drawAt = t;      // Waffenwechsel -> ziehen
+        this.lastKey = p.wkey;
+        const cands = [];
+        if (p.reloadAt != null) cands.push(['act_' + p.wkey + '_reload' + cr, p.reloadAt]);
+        if (this.drawAt != null) cands.push([NADES.has(p.wkey) ? 'nade_draw' + cr : (p.wkey === 'c4' ? 'c4_draw' + cr : 'act_' + p.wkey + '_draw' + cr), this.drawAt]);
+        if (p.throwAt != null) cands.push(['nade_throw' + cr, p.throwAt - THROW_LEAD]);
+        if (p.plantAt != null) cands.push(['c4_plant' + cr, p.plantAt]);
+        cands.sort((a, b) => b[1] - a[1]);           // die juengste laufende Aktion gewinnt
+        for (const [n, start] of cands) {
+            if (!manifest.clips[n]) continue;
+            if (this.actions[n] === undefined) { this.action(n); continue; }
+            const act = this.actions[n];
+            if (!act) continue;
+            const age = (t - start) / 64, dur = act.getClip().duration;
+            if (age < 0 || age >= dur) continue;
+            want[n] = (want[n] || 0) + ACT_W * Math.min(1, age / 0.12, (dur - age) / 0.15);
+            times[n] = age;
+            break;
+        }
         // Schrittphase normiert (0..1 je Zyklus): Clips verschiedener Laenge bleiben im Gleichschritt.
         // Schrittlaenge je Gangart = Tempo bei Rate 1 (am Fuss mit Bodenkontakt gemessen) x Clipdauer;
         // Zyklen je Sekunde = Tempo / Schrittlaenge - sonst rutschen die Fuesse ueber den Boden
@@ -287,7 +323,7 @@ class Figure {
                 const w = want[name] || 0;
                 if (!act.isRunning()) act.play();
                 act.setEffectiveWeight(w);
-                if (w > 0) act.time = this.cycle * act.getClip().duration;
+                if (w > 0) act.time = name in times ? times[name] % act.getClip().duration : this.cycle * act.getClip().duration;
             }
             this.mixer.update(0);
         }

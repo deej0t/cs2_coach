@@ -45,7 +45,7 @@ def _me(cfg: dict, data: dict) -> str:
 
 
 # ── Szenen bauen, cachen, vorberechnen ─────────────────────────────────────
-CLIP_VERSION = 17           # erhoehen, wenn sich der Inhalt einer Szene aendert (alter Cache wird ignoriert)
+CLIP_VERSION = 19           # erhoehen, wenn sich der Inhalt einer Szene aendert (alter Cache wird ignoriert)
 CACHE_DIR = ".moments_cache"
 _warming: set[str] = set()
 _warm_lock = threading.Lock()
@@ -109,6 +109,7 @@ def build_clip(cfg: dict, cfg_path: Path, filename: str, round_num: int, tick: i
         scene_hud.flag_kills(p, replay.get("kills") or [])
         replay["shots"] = scene_hud.shots(p, replay["players"], t0, t1)
         replay["reloads"] = scene_hud.reloads(p, replay["players"], t0, t1)
+        replay["throws"] = scene_hud.throws(p, replay["players"], t0, t1)
     except Exception as e:  # noqa: BLE001 - 2D bleibt
         replay["view3d_error"] = str(e)
     if mo.get("killer"):

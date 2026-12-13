@@ -249,8 +249,11 @@ function buildFigures() {
     });
     if (nades) nades.build(data.nades);
     // Schuss-Ticks je Spieler (Rueckstoss), Schuesse mit Einschlag gegen die festen Flaechen der Map
-    data.shotsBy = {};
+    data.shotsBy = {}; data.reloadsBy = {}; data.throwsBy = {};
     (data.shots || []).forEach(r => { (data.shotsBy[r[0]] = data.shotsBy[r[0]] || []).push(r[1]); });
+    (data.reloads || []).forEach(r => { (data.reloadsBy[r[0]] = data.reloadsBy[r[0]] || []).push(r[1]); });
+    (data.throws || []).forEach(r => { (data.throwsBy[r[0]] = data.throwsBy[r[0]] || []).push(r[1]); });
+    Object.values(data.reloadsBy).concat(Object.values(data.throwsBy)).forEach(a => a.sort((x, y) => x - y));
     if (shots) shots.build(data.shots, (geoCache[data.map] && geoCache[data.map].children[0]) || world, victimAt);
     ticks3d = Object.keys(data.view3d).map(Number).sort((a, b) => a - b);
     // Je Tick: Spieler-Index -> Zeile, fuer schnelles Nachschlagen
@@ -302,6 +305,14 @@ function victimAt(i, tick, head) {
     const [A, B, f] = sample(tick), q = pose(A[i], B[i], f);
     if (!q) return null;
     return new THREE.Vector3(q.x, q.y, q.z + (head ? (q.duck ? EYE_DUCK : EYE) - 3 : (q.duck ? 30 : 44)));
+}
+
+// juengstes Ereignis <= t, hoechstens win Ticks alt (sortierte Tick-Liste), sonst null
+function lastBefore(ts, t, win) {
+    if (!ts) return null;
+    let lo = 0, hi = ts.length - 1, last = null;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (ts[m] <= t) { last = ts[m]; lo = m + 1; } else hi = m - 1; }
+    return last != null && t - last < win ? last : null;
 }
 
 // Rueckstoss je Spieler aus den echten Schuessen der Demo: 1 im Schusstick, nach 8 Ticks wieder 0
@@ -683,6 +694,11 @@ function draw() {
             if (fig.dfLabel) fig.dfLabel.visible = !!dfs && i !== viewer;
             if (dfs) activeDefuse = dfs;
             p.kick = shotKick(i, tNow);
+            // Oberkoerper-Aktionen aus der Demo: Nachladen (weapon_reload), Wurf (kurz vor dem Loslassen), C4 legen (~3 s)
+            p.reloadAt = lastBefore(data.reloadsBy[i], tNow, 64 * 5);
+            p.throwAt = lastBefore(data.throwsBy[i], tNow + 20, 64 * 2);
+            const hd = data.hud || {};
+            p.plantAt = hd.planter === i && hd.bomb_tick && tNow <= hd.bomb_tick + 16 ? hd.bomb_tick - 200 : null;
             if (i !== viewer) fig.model.update(p, p.vel, tNow);
             if (dfs && i !== viewer) defuseHand = fig.model.handPos(new THREE.Vector3());
         }

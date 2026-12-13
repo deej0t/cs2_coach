@@ -21,6 +21,8 @@ def fill(p, players: list[dict], round_start: int, t0: int, t1: int, hud: dict) 
         if hud["bomb_tick"] is not None:
             # Wo liegt sie? Position des Legers im Legetick; Ende bei Entschaerfen/Explosion
             row = bp[bp["tick"] == hud["bomb_tick"]].iloc[0]
+            # wer legt: fuer die Lege-Animation (~3 s vor dem Legetick)
+            hud["planter"] = next((i for i, pl in enumerate(players) if pl["steamid"] == str(row["user_steamid"])), None)
             pos = p.parse_ticks(["X", "Y", "Z"], ticks=[hud["bomb_tick"]])
             pos = pos[pos["steamid"].astype(str) == str(row["user_steamid"])]
             if len(pos):
@@ -144,3 +146,20 @@ def reloads(p, players: list[dict], t0: int, t1: int) -> list[list[int]]:
         return []
     return [[idx[str(r["user_steamid"])], int(r["tick"])] for r in df.to_dict("records")
             if str(r.get("user_steamid")) in idx and t0 <= int(r["tick"]) <= t1]
+
+
+_GRENADES = ("flashbang", "hegrenade", "smokegrenade", "molotov", "incgrenade", "decoy")
+
+
+def throws(p, players: list[dict], t0: int, t1: int) -> list[list[int]]:
+    """Granatenwuerfe [Spieler, Tick] aus ``weapon_fire`` mit einer Granate (Tick = Loslassen)."""
+    idx = {pl["steamid"]: i for i, pl in enumerate(players)}
+    try:
+        df = p.parse_event("weapon_fire")
+    except Exception:  # noqa: BLE001
+        return []
+    if df is None or not len(df):
+        return []
+    return [[idx[str(r["user_steamid"])], int(r["tick"])] for r in df.to_dict("records")
+            if str(r.get("user_steamid")) in idx and t0 <= int(r["tick"]) <= t1
+            and str(r.get("weapon") or "").removeprefix("weapon_") in _GRENADES]

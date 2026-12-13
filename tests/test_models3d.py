@@ -24,7 +24,13 @@ def test_export_list_covers_agents_weapons_clips():
     assert "agents/models/ctm_sas/ctm_sas.vmdl_c" in lst
     assert "weapons/models/ak47/weapon_rif_ak47.vmdl_c" in lst
     assert "animation/anims/world/rifle/_default_rifle/run_n_rifle.vnmclip_c" in lst
-    assert len([p for p in lst if p.endswith("vnmclip_c")]) == len(models3d.CLASSES) * len(models3d.MOVES)
+    clips = [p for p in lst if p.endswith("vnmclip_c")]
+    assert len(clips) == len(models3d.clip_paths()) > len(models3d.CLASSES) * len(models3d.MOVES)
+    # Oberkoerper-Aktionen je Waffe, mit den unregelmaessigen Dateinamen aus pak01
+    assert "animation/anims/world/rifle/rifle_mac10/reload__crouch_mac10.vnmclip_c" in lst
+    assert "animation/anims/world/pistol/pistol_usp/draw_crouch_pistol.vnmclip_c" in lst
+    assert "animation/anims/world/equipment/c4/planting.vnmclip_c" in lst
+    assert "act_taser_reload" not in models3d.clip_paths()      # der Taser laedt nicht nach
 
 
 def test_shrink_drop_meshes_keeps_animation(tmp_path):

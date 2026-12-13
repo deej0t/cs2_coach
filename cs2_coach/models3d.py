@@ -69,9 +69,67 @@ ALIASES = {"m4a4": "m4a1", "usp": "usp_silencer", "usps": "usp_silencer", "p2000
            "mag7": "mag7", "sawed_off": "sawedoff"}
 
 
+# Oberkoerper-Aktionen je Waffe: (Ordner unter animation/anims/world, Nachladen, geduckt, Ziehen, geduckt).
+# Aus dem pak01-Verzeichnis erzeugt - die Dateinamen sind unregelmaessig (reload__crouch_mac10, draw_crouch_pistol).
+ACTIONS = {
+    "ak47": ("rifle/rifle_ak", "reload_ak", "reload_crouch_ak", "draw_ak", "draw_crouch_ak"),
+    "aug": ("rifle/rifle_aug", "reload_aug", "reload_crouch_aug", "draw_aug", "draw_crouch_aug"),
+    "awp": ("rifle/rifle_awp", "reload_awp", "reload_crouch_awp", "draw_awp", "draw_crouch_awp"),
+    "bizon": ("rifle/rifle_bizon", "reload_bizon", "reload_crouch_bizon", "draw_bizon", "draw_crouch_bizon"),
+    "cz75a": ("pistol/pistol_cz75a", "reload_cz75a", "reload_crouch_cz75a", "draw_cz75a", "draw_crouch_cz75a"),
+    "deagle": ("pistol/pistol_deagle", "reload_deagle", "reload_crouch_deagle", "draw_deagle", "draw_crouch_deagle"),
+    "elite": ("pistol/pistol_elite", "reload_elite", "reload_crouch_elite", "draw_elite", "draw_crouch_elite"),
+    "famas": ("rifle/rifle_famas", "reload_famas", "reload_crouch_famas", "draw_famas", "draw_crouch_famas"),
+    "fiveseven": ("pistol/pistol_fiveseven", "reload_fiveseven", "reload_crouch_fiveseven", "draw_fiveseven", "draw_crouch_fiveseven"),
+    "g3sg1": ("rifle/rifle_g3sg1", "reload_g3sg1", "reload_crouch_g3sg1", "draw_g3sg1", "draw_crouch_g3sg1"),
+    "galilar": ("rifle/rifle_galilar", "reload_galilar", "reload_crouch_galilar", "draw_galilar", "draw_crouch_galilar"),
+    "glock": ("pistol/pistol_glock", "reload_glock", "reload_crouch_glock", "draw_glock", "draw_crouch_glock"),
+    "hkp2000": ("pistol/pistol_hkp2000", "reload_hkp", "reload_crouch_hkp", "draw_hkp", "draw_crouch_hkp"),
+    "m249": ("rifle/rifle_m249", "reload_m249", "reload_crouch_m249", "draw_m249", "draw_crouch_m249"),
+    "m4a1": ("rifle/rifle_m4a4", "reload_m4a4", "reload_crouch_m4a4", "draw_m4a4", "draw_crouch_m4a4"),
+    "m4a1_silencer": ("rifle/rifle_m4a1_silencer", "reload_m4a1s", "reload_crouch_m4a1s", "draw_m4a1s", "draw_crouch_m4a1s"),
+    "mac10": ("rifle/rifle_mac10", "reload_mac10", "reload__crouch_mac10", "draw_mac10", "draw_crouch_mac10"),
+    "mag7": ("rifle/rifle_mag7", "reload_mag7", "reload_crouch_mag7", "draw_mag7", "draw_crouch_mag7"),
+    "mp5sd": ("rifle/rifle_mp5sd", "reload_mp5sd", "reload_crouch_mp5sd", "draw_mp5sd", "draw_crouch_mp5sd"),
+    "mp7": ("rifle/rifle_mp7", "reload_mp7", "reload_crouch_mp7", "draw_mp7", "draw_crouch_mp7"),
+    "mp9": ("rifle/rifle_mp9", "reload_mp9", "reload_crouch_mp9", "draw_mp9", "draw__crouch_mp9"),
+    "negev": ("rifle/rifle_negev", "reload_negev", "reload_crouch_negev", "draw_negev", "draw_crouch_negev"),
+    "nova": ("rifle/rifle_nova", "reload_nova", "reload_crouch_nova", "draw_nova", "draw_crouch_nova"),
+    "p250": ("pistol/pistol_p250", "reload_p250", "reload_crouch_p250", "draw_p250", "draw_crouch_p250"),
+    "p90": ("rifle/rifle_p90", "reload_p90", "reload_crouch_p90", "draw_p90", "draw_crouch_p90"),
+    "revolver": ("pistol/pistol_revolver", "reload_revolver", "reload_crouch_revolver", "draw_revolver", "draw_crouch_revolver"),
+    "sawedoff": ("rifle/rifle_sawedoff", "reload_sawedoff", "reload_crouch_sawedoff", "draw_sawedoff", "draw_crouch_sawedoff"),
+    "scar20": ("rifle/rifle_scar", "reload_scar20", "reload_crouch_scar20", "draw_scar20", "draw_crouch_scar20"),
+    "sg556": ("rifle/rifle_sg556", "reload_sg556", "reload_crouch_sg556", "draw_sg556", "draw_crouch_sg556"),
+    "ssg08": ("rifle/rifle_ssg08", "reload_ssg08", "reload_crouch_ssg08", "draw_ssg08", "draw_crouch_ssg08"),
+    "taser": ("pistol/pistol_taser", None, None, "draw_taser", "draw_crouch_taser"),
+    "tec9": ("pistol/pistol_tec9", "reload_tec9", "reload_crouch_tec9", "draw_tec9", "draw_crouch_tec9"),
+    "ump45": ("rifle/rifle_ump45", "reload_ump45", "reload_crouch_ump45", "draw_ump45", "draw_crouch_ump45"),
+    "usp_silencer": ("pistol/pistol_usp", "reload_usp", "reload_crouch_usp", "draw_usp", "draw_crouch_pistol"),
+    "xm1014": ("rifle/rifle_xm1014", "reload_xm1014", "reload_crouch_xm1014", "draw_xm1014", "draw_crouch_xm1014"),
+}
+# Granaten und C4: eigene Halte-/Wurf-/Lege-Haltungen (Oberkoerper; die Beine laufen mit den Messer-Clips)
+EXTRA_CLIPS = {
+    "nade_idle": "grenade/_default_grenade/idle_grenade", "nade_idle_crouch": "grenade/_default_grenade/idle_crouch_grenade",
+    "nade_draw": "grenade/_default_grenade/draw_grenade", "nade_draw_crouch": "grenade/_default_grenade/draw_crouch_grenade",
+    "nade_pullpin": "grenade/_default_grenade/pullpin_grenade", "nade_pullpin_crouch": "grenade/_default_grenade/pullpin_crouch_grenade",
+    "nade_throw": "grenade/_default_grenade/throw_overhand_grenade", "nade_throw_crouch": "grenade/_default_grenade/crouch_throw_far_grenade",
+    "c4_idle": "equipment/c4/idle_c4", "c4_idle_crouch": "equipment/c4/idle_crouch_c4",
+    "c4_draw": "equipment/c4/draw_c4", "c4_draw_crouch": "equipment/c4/draw_crouch_c4",
+    "c4_plant": "equipment/c4/planting", "c4_plant_crouch": "equipment/c4/planting_crouch",
+}
+
+
 def clip_paths() -> dict[str, str]:
-    """Clip-Name (z. B. ``rifle_run_n``) -> Pfad im VPK (ohne _c-Endung)."""
-    return {f"{c}_{m}": f"animation/anims/world/{c}/_default_{c}/{m}_{c}.vnmclip" for c in CLASSES for m in MOVES}
+    """Clip-Name (z. B. ``rifle_run_n``, ``act_ak47_reload``) -> Pfad im VPK (ohne _c-Endung)."""
+    base = "animation/anims/world/"
+    out = {f"{c}_{m}": f"{base}{c}/_default_{c}/{m}_{c}.vnmclip" for c in CLASSES for m in MOVES}
+    for key, (folder, *names) in ACTIONS.items():
+        for kind, name in zip(("reload", "reload_crouch", "draw", "draw_crouch"), names):
+            if name:
+                out[f"act_{key}_{kind}"] = f"{base}{folder}/{name}.vnmclip"
+    out.update({k: f"{base}{v}.vnmclip" for k, v in EXTRA_CLIPS.items()})
+    return out
 
 
 def weapon_key(name: str | None) -> str | None:
