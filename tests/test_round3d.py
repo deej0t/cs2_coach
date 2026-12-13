@@ -172,12 +172,19 @@ def test_figures_turn_upper_body_before_feet():
           / "moment_models_js.html").read_text(encoding="utf-8")
     assert "updateFeet(" in js and "this.root.rotation.set(0, 0, this.footYaw" in js
     assert "rotateWorld(this.bones.spine_1, _up, twist" in js
-    assert "add('idle_crouch', ground * (1 - moving) * dk)" in js     # Ducken als Blend, nicht als Schalter
+    assert "add('idle_crouch', ground * (1 - moving) * dk" in js      # Ducken als Blend, nicht als Schalter
     # 8 Richtungen, Gehen/In-der-Luft aus der Demo, fehlende Clips mit Rueckfall (nie Grundpose)
     assert "const DIR8 = ['n', 'nw', 'w', 'sw', 's', 'se', 'e', 'ne']" in js and "function clipName(" in js
     assert "this.walk = ease(this.walk, p.walk" in js and "this.air = ease(this.air, p.air" in js
     # gemessene Clip-Tempi (Standfuss): mit den alten 64 u/s rutschte er beim Rennen mit 217 u/s
     assert "const CLIP_SPEED = { run: 210, crouch: 87, walk: 113 }" in js
+    # Oberkoerper-Ebene: Aktionen nur auf Knochen ab der Wirbelsaeule, gesteuert aus der Demo
+    assert "UPPER_CLIP.test(name) && this.upperBones" in js
+    js3 = (Path(__file__).resolve().parent.parent / "cs2_coach" / "web" / "templates" / "_partials"
+           / "moment_3d_js.html").read_text(encoding="utf-8")
+    assert "p.reloadAt = lastBefore(data.reloadsBy[i]" in js3 and "p.throwAt = lastBefore(data.throwsBy[i]" in js3
+    # Nachdrehen im Stand trippelt (Seitschritt-Anteil) statt steif zu schwenken
+    assert "const step = this.turning ? 0.6 * (1 - moving) : 0" in js
 
 
 def test_shots_take_exact_origin_and_match_hits_once():

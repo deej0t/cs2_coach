@@ -268,8 +268,15 @@ class Figure {
         const pre = wclass(p.wkey) + '_', want = {};
         const add = (name, w) => { if (w > 0.001) { const n = clipName(pre + name); want[n] = (want[n] || 0) + w; } };
         const ground = 1 - air;
-        add('idle', ground * (1 - moving) * (1 - dk));
-        add('idle_crouch', ground * (1 - moving) * dk);
+        // Nachdrehen im Stand: ein Anteil Seitschritt in Drehrichtung - die Fuesse trippeln herum statt zu schwenken
+        const step = this.turning ? 0.6 * (1 - moving) : 0;
+        add('idle', ground * (1 - moving) * (1 - dk) * (1 - step));
+        add('idle_crouch', ground * (1 - moving) * dk * (1 - step));
+        if (step) {
+            const side = this.turnDir > 0 ? 'w' : 'e';               // Blick dreht nach links -> Schritt nach links
+            add('walk_' + side, ground * step * (1 - dk));
+            add('crouch_' + side, ground * step * dk);
+        }
         for (const [d, w] of [[DIR8[i0], 1 - fr], [DIR8[(i0 + 1) % 8], fr]]) {
             add('run_' + d, ground * moving * w * (1 - dk) * (1 - wk));
             add('walk_' + d, ground * moving * w * (1 - dk) * wk);
@@ -309,7 +316,7 @@ class Figure {
         // Schrittlaenge je Gangart = Tempo bei Rate 1 (am Fuss mit Bodenkontakt gemessen) x Clipdauer;
         // Zyklen je Sekunde = Tempo / Schrittlaenge - sonst rutschen die Fuesse ueber den Boden
         const stride = this.stride(pre, dk, wk);
-        const cps = moving > 0 && stride ? Math.min(Math.max(speed / stride, 0.25), 3) : 0.5;
+        const cps = moving > 0 && stride ? Math.min(Math.max(speed / stride, 0.25), 3) : (step ? 1.3 : 0.5);
         this.cycle = jump ? (t / 64) % 1 : ((this.cycle || 0) + dt * cps) % 1;
         this.lastT = t;
         // Grundhaltung der Knochen, die wir unten drehen - sonst summiert sich die Drehung Bild fuer Bild
@@ -366,6 +373,7 @@ class Figure {
     updateFeet(yaw, moving, dt, jump) {
         if (jump || this.footYaw === undefined) { this.footYaw = yaw; this.turning = false; return; }
         const diff = wrapDeg(yaw - this.footYaw);
+        this.turnDir = Math.sign(diff);
         if (Math.abs(diff) > FEET_LIMIT) this.turning = true;
         else if (Math.abs(diff) < FEET_SETTLE) this.turning = false;
         const rate = moving > 0.3 ? FEET_RATE_MOVE : (this.turning ? FEET_RATE_TURN : 0);
