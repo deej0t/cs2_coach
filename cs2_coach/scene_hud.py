@@ -7,6 +7,8 @@ Jede Funktion fuellt nur, was die Demo hergibt; fehlende Events lassen das Feld 
 
 from __future__ import annotations
 
+import math
+
 TICKRATE = 64
 
 
@@ -90,3 +92,55 @@ def defuses(p, players: list[dict], start: int, end: int) -> list[list[int]]:
                  default=t0 + (5 if r.get("haskit") else 10) * TICKRATE)
         out.append([idx[sid], t0, t1, int(bool(r.get("haskit")))])      # 4. Feld: mit Defuse-Kit
     return out
+
+
+# Schaden, der kein Schuss ist (Granaten, Feuer, Messer) - darf keinem Schuss als Treffer zugeordnet werden
+_NOT_BULLET = ("grenade", "inferno", "molotov", "decoy", "knife", "bayonet", "taser", "world")
+
+
+def shots(p, players: list[dict], t0: int, t1: int) -> list[list]:
+    """Schuesse im Fenster t0..t1: [Spieler, Tick, x, y, z, pitch, yaw, Opfer oder -1, Kopftreffer 0/1].
+
+    Abgabepunkt (Augenhoehe) und Schusswinkel exakt aus ``fire_bullets``. Getroffen: ``player_hurt``
+    desselben Schuetzen im selben oder naechsten Tick (der Schaden kommt manchmal einen Tick spaeter);
+    jeder Treffer wird nur einem Schuss zugeordnet. Fehlt das Event (aeltere Demos): leere Liste.
+    """
+    idx = {pl["steamid"]: i for i, pl in enumerate(players)}
+    try:
+        fb = p.parse_event("fire_bullets")
+    except Exception:  # noqa: BLE001
+        return []
+    if fb is None or not len(fb):
+        return []
+    hits: dict[tuple[str, int], list[tuple[int, int]]] = {}
+    try:
+        for r in p.parse_event("player_hurt").to_dict("records"):
+            a, v, w = str(r.get("attacker_steamid")), str(r.get("user_steamid")), str(r.get("weapon") or "")
+            if a in idx and v in idx and a != v and not any(k in w for k in _NOT_BULLET):
+                hits.setdefault((a, int(r["tick"])), []).append((idx[v], int(r.get("hitgroup") == "head")))
+    except Exception:  # noqa: BLE001 - Schuesse ohne Treffer-Zuordnung
+        pass
+    out = []
+    for r in sorted(fb.to_dict("records"), key=lambda r: int(r["tick"])):
+        t, sid = int(r["tick"]), str(r.get("user_steamid"))
+        vals = [r.get(k) for k in ("origin_x", "origin_y", "origin_z", "angles_x", "angles_y")]
+        if not t0 <= t <= t1 or sid not in idx or not all(isinstance(v, (int, float)) and math.isfinite(v) for v in vals):
+            continue
+        h = hits.get((sid, t)) or hits.get((sid, t + 1)) or []
+        victim, head = h.pop(0) if h else (-1, 0)
+        out.append([idx[sid], t, *(round(float(v), 1) for v in vals[:3]), round(float(vals[3]), 2), round(float(vals[4]), 2),
+                    victim, head])
+    return out
+
+
+def reloads(p, players: list[dict], t0: int, t1: int) -> list[list[int]]:
+    """Nachladen [Spieler, Tick] aus ``weapon_reload`` (fehlt das Event: leer)."""
+    idx = {pl["steamid"]: i for i, pl in enumerate(players)}
+    try:
+        df = p.parse_event("weapon_reload")
+    except Exception:  # noqa: BLE001
+        return []
+    if df is None or not len(df):
+        return []
+    return [[idx[str(r["user_steamid"])], int(r["tick"])] for r in df.to_dict("records")
+            if str(r.get("user_steamid")) in idx and t0 <= int(r["tick"]) <= t1]

@@ -19,6 +19,10 @@
 - **Arena** (`_partials/moment_arena_js.html`, Startansicht im Runden-Replay): Stadion aus den Grenzen des **Kollisionsmodells** (texturierte Map kann Kulisse weit draußen haben), Orbit-Kamera (ziehen/Rad, `C` = Map-Mitte ↔ Verfolgter, Leerlauf = Kamerafahrt), Leinwand = Ego-Sicht von `km.follow` als Render-Target mit halber Bildrate. Beim Render-Target-Durchgang Stadion (Feedback-Schleife mit der eigenen Textur), Leuchtsäulen und Figur des Verfolgten ausblenden. Nebel aus, `camera.far` = 12 R, beim Verlassen zurück. Säulen/Namen skalieren mit R. WASD/QE löst vom Kreisflug (`arena.free`, Flugsteuerung über `flyOn()` wie in „Frei“, Blick wird übernommen), `C` zurück; der Arena-Keydown-Listener muss vor `flyInit` hängen, sonst fehlt der erste Tastendruck.
 - Killfeed-Cache: Rücksetzwert `null`, nie `''` – leere Kill-Liste hat ebenfalls den Schlüssel `''`, sonst blieb der Feed der vorigen Runde stehen.
 
+## Schüsse (`scene_hud.shots`, `_partials/moment_shots_js.html`)
+- Je Schuss `[Spieler, Tick, x, y, z, pitch, yaw, Opfer|-1, Kopf]` aus **`fire_bullets`** (Abgabepunkt = Augen, Schusswinkel exakt); Opfer aus `player_hurt` desselben Schützen im selben/nächsten Tick, je Treffer ein Schuss, Granaten/Feuer/Messer nie. Dust2 R8: 94 Schüsse, 17/17 Kugeltreffer zugeordnet. `weapon_reload` → `reloads`. Beide Events stehen in `demo_cache.EVENTS` (sonst zweiter Demo-Durchlauf).
+- Browser: Mündungsfeuer, Tracer als Leuchtstab (WebGL-Linien sind 1 px), Einschlag per Strahl gegen das feste Kollisionsnetz (`three-mesh-bvh` aus der Importmap; ohne: max. 6 Strahlen/Bild), Staub bzw. Blut am Opfer (Kopf/Brust), Einschussloch 6 s. Rückstoß je Spieler aus den echten Schüssen (`shotKick`) an Figur und Ego-Waffe.
+
 ## Assets (Unraid: `bash /boot/config/scripts/maps3d-export.sh [map…|models]`)
 - Source2Viewer-CLI 21.1 auf dem Host (`/mnt/user/appdata/s2v`), Spieldateien aus dem CS2-Container. Lokal geht dasselbe mit der Windows-CLI gegen `D:\SteamLibrary\…\csgo`.
 - `map3d.py`: Kollision (`world_physics`) → `.geo.gz` (1–16 MB), sofort sichtbar.

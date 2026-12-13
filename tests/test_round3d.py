@@ -173,3 +173,30 @@ def test_figures_turn_upper_body_before_feet():
     assert "updateFeet(" in js and "this.root.rotation.set(0, 0, this.footYaw" in js
     assert "rotateWorld(this.bones.spine_1, _up, twist" in js
     assert "want[pre + 'idle_crouch'] = (1 - moving) * dk" in js       # Ducken als Blend, nicht als Schalter
+
+
+def test_shots_take_exact_origin_and_match_hits_once():
+    """Schuesse aus fire_bullets (Abgabepunkt/Winkel exakt), Treffer aus player_hurt desselben Schuetzen im selben
+    oder naechsten Tick - je Treffer genau ein Schuss; Granatenschaden ist nie ein Schusstreffer."""
+    players = [{"steamid": ME}, {"steamid": ENEMY}]
+    fb = [{"tick": t, "user_steamid": ME, "origin_x": 1.04, "origin_y": 2.0, "origin_z": 64.0, "angles_x": 1.5, "angles_y": 90.0}
+          for t in (100, 101, 102)] + [{"tick": 500, "user_steamid": ME, "origin_x": math.nan, "origin_y": 0.0, "origin_z": 0.0,
+                                         "angles_x": 0.0, "angles_y": 0.0}]
+    hurt = [{"tick": 101, "attacker_steamid": ME, "user_steamid": ENEMY, "hitgroup": "head", "weapon": "ak47"},     # gehoert zu Schuss 100
+            {"tick": 102, "attacker_steamid": ME, "user_steamid": ENEMY, "hitgroup": "chest", "weapon": "hegrenade"}]
+    out = scene_hud.shots(FakeParser({"fire_bullets": fb, "player_hurt": hurt}), players, 0, 1000)
+    assert [s[1] for s in out] == [100, 101, 102]                     # NaN-Abgabepunkt verworfen
+    assert out[0][2:7] == [1.0, 2.0, 64.0, 1.5, 90.0]
+    assert [(s[7], s[8]) for s in out] == [(1, 1), (-1, 0), (-1, 0)]   # Treffer nur einmal, Granate nie
+    assert scene_hud.shots(FakeParser(), players, 0, 1000) == []      # aeltere Demos ohne fire_bullets
+    assert scene_hud.reloads(FakeParser({"weapon_reload": [{"tick": 50, "user_steamid": ENEMY}]}), players, 0, 99) == [[1, 50]]
+
+
+def test_shots_are_loaded_by_both_players():
+    from pathlib import Path
+    tpl = Path(__file__).resolve().parent.parent / "cs2_coach" / "web" / "templates" / "_partials"
+    for name in ("moment_theater.html", "round_theater.html"):
+        src = (tpl / name).read_text(encoding="utf-8")
+        assert src.index("moment_shots_js.html") < src.index("moment_3d_js.html"), name
+    js = (tpl / "moment_3d_js.html").read_text(encoding="utf-8")
+    assert "shots.update(tNow)" in js and "p.kick = shotKick(i, tNow)" in js

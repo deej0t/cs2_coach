@@ -10,7 +10,7 @@ const VFOV = 73.7;           // vertikal zu 106° horizontal bei 16:9 (CS2-Stand
 const EYE = 64, EYE_DUCK = 46;
 const geoCache = {};
 
-let nades = null, ghost = null, bomb = null, arena = null, beacons = null, arenaFly = false;
+let nades = null, ghost = null, bomb = null, arena = null, beacons = null, arenaFly = false, shots = null;
 
 // Gelegte Bombe: C4-Modell an der Legestelle, rotes Blinken bis Entschaerfen/Explosion
 function bombUpdate(t) {
@@ -73,6 +73,7 @@ function init() {
     scene.add(overlay);
     if (window.kmModels) viewModel = new window.kmModels.ViewModel(camera);
     if (window.kmNades) nades = window.kmNades.create(scene);
+    if (window.kmShots) shots = window.kmShots.create(scene);   // Schuesse, Tracer, Einschlaege
     if (window.kmArena) arena = window.kmArena.create(scene, renderer, cv);   // Arena-Ansicht (nur Runden-Replay)
     beacons = new THREE.Group();
     scene.add(beacons);
@@ -247,6 +248,10 @@ function buildFigures() {
         figures[i] = { g, ray, model: null, beacon };
     });
     if (nades) nades.build(data.nades);
+    // Schuss-Ticks je Spieler (Rueckstoss), Schuesse mit Einschlag gegen die festen Flaechen der Map
+    data.shotsBy = {};
+    (data.shots || []).forEach(r => { (data.shotsBy[r[0]] = data.shotsBy[r[0]] || []).push(r[1]); });
+    if (shots) shots.build(data.shots, (geoCache[data.map] && geoCache[data.map].children[0]) || world, victimAt);
     ticks3d = Object.keys(data.view3d).map(Number).sort((a, b) => a - b);
     // Je Tick: Spieler-Index -> Zeile, fuer schnelles Nachschlagen
     data.byTick = {};
@@ -290,6 +295,23 @@ function reloading(idx, p, t) {
     const left = (up - t) / 64;                    // Sekunden bis die Munition wieder da ist
     // 0,3 s absenken, halten, die letzten 0,3 s wieder hoch
     return Math.max(0, Math.min(1, left / 0.3, (2.5 - left) / 0.3));
+}
+
+// Treffpunkt am Opfer zum Schusszeitpunkt: Kopf bei Kopftreffer, sonst Brust
+function victimAt(i, tick, head) {
+    const [A, B, f] = sample(tick), q = pose(A[i], B[i], f);
+    if (!q) return null;
+    return new THREE.Vector3(q.x, q.y, q.z + (head ? (q.duck ? EYE_DUCK : EYE) - 3 : (q.duck ? 30 : 44)));
+}
+
+// Rueckstoss je Spieler aus den echten Schuessen der Demo: 1 im Schusstick, nach 8 Ticks wieder 0
+function shotKick(i, t) {
+    const ts = data && data.shotsBy && data.shotsBy[i];
+    if (!ts) return 0;
+    let lo = 0, hi = ts.length - 1, last = -1;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (ts[m] <= t) { last = ts[m]; lo = m + 1; } else hi = m - 1; }
+    const d = t - last;
+    return last >= 0 && d < 8 ? 1 - d / 8 : 0;
 }
 
 function lastShotKick(t) {
@@ -613,6 +635,7 @@ function draw() {
     const mo = data.moment;
     const tNow = currentTick();
     if (nades) nades.update(tNow);
+    if (shots) shots.update(tNow);
     bombUpdate(tNow);
     const gh = data.aim && data.aim.sight_head;
     if (ghost) {
@@ -658,6 +681,7 @@ function draw() {
             }
             if (fig.dfLabel) fig.dfLabel.visible = !!dfs && i !== viewer;
             if (dfs) activeDefuse = dfs;
+            p.kick = shotKick(i, tNow);
             if (i !== viewer) fig.model.update(p, p.vel, tNow);
             if (dfs && i !== viewer) defuseHand = fig.model.handPos(new THREE.Vector3());
         }
@@ -677,7 +701,7 @@ function draw() {
         camera.lookAt(view.eye.clone().add(dirFrom(view.yaw, view.pitch)));
         if (viewModel) {
             viewModel.set(view.p.wkey, view.p.side, tNow);
-            viewModel.update(!view.p.scoped, mode === 'me' ? lastShotKick(tNow) : 0,
+            viewModel.update(!view.p.scoped, shotKick(view.p.idx, tNow) || (mode === 'me' ? lastShotKick(tNow) : 0),
                              reloading(view.p.idx, view.p, tNow), tNow);
         }
         // Zielfernrohr: Sichtfeld wie im Spiel enger (erste Zoomstufe ~ 40° horizontal)

@@ -1,6 +1,7 @@
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
-               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+               "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.8.3/build/index.module.js" } }
 </script>
 <script type="module">
 // Spielermodelle, Waffen und Animationen fuer die 3D-Ansicht (models3d.py).
@@ -272,6 +273,8 @@ class Figure {
         rotateWorld(this.bones.spine_1, _axis, ang * 0.3);
         rotateWorld(this.bones.spine_2, _axis, ang * 0.3);
         rotateWorld(this.bones.neck_0, _axis, ang * 0.4);
+        // Rueckstoss: kurz nach jedem Schuss ruckt der Oberkoerper ein paar Grad hoch (p.kick 1 -> 0)
+        if (p.kick) { rotateWorld(this.bones.spine_2, _axis, p.kick * 0.05); rotateWorld(this.bones.neck_0, _axis, p.kick * 0.03); }
         if (this.grip) applyGrip(this.grip);
         this.snapGrip();
     }

@@ -1,0 +1,163 @@
+<script type="module">
+// Schuesse in der 3D-Ansicht (scene_hud.shots): Muendungsfeuer, Tracer bis zum Einschlag, Staub an der Wand
+// bzw. Treffer am Gegner, Einschussloch bleibt einige Sekunden. Abgabepunkt und Winkel exakt aus der Demo
+// (fire_bullets), der Einschlag per Strahl gegen das Kollisionsmodell. Zeit = Tick vom Player.
+import * as THREE from 'three';
+
+let bvh = null;      // three-mesh-bvh: Strahltests gegen ~1 Mio. Dreiecke in Mikrosekunden statt Millisekunden
+import('three-mesh-bvh').then(m => { bvh = m; }).catch(() => {});
+
+const TRACER_SPEED = 9000;      // u/s - sichtbar statt echt (eine Kugel waere in einem Bild am Ziel)
+const TRACER_LEN = 110;
+const FLASH_TICKS = 3, PUFF_TICKS = 28, HOLE_TICKS = 64 * 6, MAX_RANGE = 4500;
+const RAYS_PER_FRAME = 6;       // ohne Beschleunigung: Einschlaege ueber mehrere Bilder verteilen
+const POOL = { tracer: 48, flash: 24, puff: 48, hole: 160 };
+
+function glow(inner, outer) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, inner); g.addColorStop(0.35, outer); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+}
+const TEX = {};
+const _Y = new THREE.Vector3(0, 1, 0);
+function tex(name) {
+    if (!TEX[name]) TEX[name] = name === 'flash' ? glow('rgba(255,250,220,1)', 'rgba(255,170,40,0.85)')
+        : name === 'blood' ? glow('rgba(170,20,20,0.95)', 'rgba(120,10,10,0.6)')
+        : glow('rgba(200,190,170,0.9)', 'rgba(150,140,120,0.45)');
+    return TEX[name];
+}
+
+function dirFrom(yaw, pitch) {
+    const y = yaw * Math.PI / 180, p = pitch * Math.PI / 180;
+    return new THREE.Vector3(Math.cos(p) * Math.cos(y), Math.cos(p) * Math.sin(y), -Math.sin(p));
+}
+
+class Shots {
+    constructor(scene) {
+        this.scene = scene;
+        this.group = new THREE.Group();
+        this.group.renderOrder = 3;
+        scene.add(this.group);
+        this.ray = new THREE.Raycaster();
+        this.ray.firstHitOnly = true;
+        this.pool = { tracer: [], flash: [], puff: [], blood: [], hole: [] };
+        // Tracer als duenner Leuchtstab (Linien zeichnet WebGL nur 1 Pixel breit - kaum zu sehen)
+        const rodGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
+        const rodMat = new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.85, depthWrite: false,
+            blending: THREE.AdditiveBlending });
+        for (let i = 0; i < POOL.tracer; i++) {
+            const m = new THREE.Mesh(rodGeo, rodMat); m.frustumCulled = false; m.visible = false; this.group.add(m); this.pool.tracer.push(m);
+        }
+        const sprite = (name, add) => {
+            const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex(name), transparent: true, depthWrite: false,
+                blending: add ? THREE.AdditiveBlending : THREE.NormalBlending }));
+            s.visible = false; this.group.add(s); return s;
+        };
+        for (let i = 0; i < POOL.flash; i++) this.pool.flash.push(sprite('flash', true));
+        for (let i = 0; i < POOL.puff; i++) { this.pool.puff.push(sprite('dust', false)); this.pool.blood.push(sprite('blood', false)); }
+        const holeGeo = new THREE.CircleGeometry(1.6, 10), holeMat = new THREE.MeshBasicMaterial({ color: 0x1a1612, transparent: true, opacity: 0.85,
+            depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide });
+        for (let i = 0; i < POOL.hole; i++) {
+            const m = new THREE.Mesh(holeGeo, holeMat); m.visible = false; this.group.add(m); this.pool.hole.push(m);
+        }
+        this.shots = [];
+    }
+
+    // shots: Zeilen aus scene_hud.shots; solid: festes Kollisionsnetz (oder die Map); victimAt(i, tick, head) -> Vector3|null
+    build(shots, solid, victimAt) {
+        this.shots = (shots || []).map(s => ({ who: s[0], tick: s[1], eye: new THREE.Vector3(s[2], s[3], s[4]),
+            dir: dirFrom(s[6], s[5]), victim: s[7], head: !!s[8], end: null }));
+        this.solid = solid; this.victimAt = victimAt; this.prepared = false;
+    }
+
+    // einmal je Map: Beschleunigungsstruktur fuer die Strahltests (das Netz wird dabei nur intern umsortiert)
+    prepare() {
+        if (this.prepared || !this.solid) return;
+        if (!bvh) return;                       // Modul noch nicht da: langsamer Strahltest, gedrosselt
+        this.solid.traverse(o => {
+            if (o.isMesh && !o.geometry.boundsTree) {
+                o.geometry.computeBoundsTree = bvh.computeBoundsTree;
+                o.geometry.computeBoundsTree();
+                o.raycast = bvh.acceleratedRaycast;
+            }
+        });
+        this.prepared = true;
+    }
+
+    // Muendung: vom Auge ein Stueck nach vorn, rechts, unten - in der Ego-Sicht kommt der Tracer so unten rechts aus der Waffe
+    muzzle(s) {
+        const right = new THREE.Vector3(s.dir.y, -s.dir.x, 0).normalize();
+        return s.eye.clone().addScaledVector(s.dir, 30).addScaledVector(right, 5).add(new THREE.Vector3(0, 0, -7));
+    }
+
+    // Einschlag: Treffer = Kopf/Brust des Opfers, sonst erste Wand auf dem Schusspfad (oder ins Leere)
+    impact(s) {
+        if (s.victim >= 0 && this.victimAt) {
+            const v = this.victimAt(s.victim, s.tick, s.head);
+            if (v) return { p: v, n: null, blood: true };
+        }
+        if (this.solid) {
+            this.ray.set(s.eye, s.dir); this.ray.far = MAX_RANGE;
+            const hit = this.ray.intersectObject(this.solid, true)[0];
+            if (hit) {
+                const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : null;
+                return { p: hit.point.clone(), n, blood: false };
+            }
+        }
+        return { p: s.eye.clone().addScaledVector(s.dir, MAX_RANGE), n: null, blood: false, sky: true };
+    }
+
+    update(t) {
+        this.prepare();
+        Object.values(this.pool).forEach(list => list.forEach(o => { o.visible = false; }));
+        if (!this.shots.length) return;
+        const use = { tracer: 0, flash: 0, puff: 0, blood: 0, hole: 0 };
+        const take = kind => this.pool[kind][use[kind]++];
+        let rays = this.prepared ? Infinity : RAYS_PER_FRAME;
+        // nur Schuesse der letzten Sekunden (Liste nach Tick sortiert)
+        for (let k = this.shots.length - 1; k >= 0; k--) {
+            const s = this.shots[k], age = t - s.tick;
+            if (age < 0) continue;
+            if (age > HOLE_TICKS) break;
+            if (!s.end) { if (rays-- <= 0) continue; s.end = this.impact(s); s.from = this.muzzle(s); s.dist = s.from.distanceTo(s.end.p); }
+            const e = s.end, from = s.from;
+            if (age < FLASH_TICKS && use.flash < POOL.flash) {
+                const f = take('flash'), k2 = 1 - age / FLASH_TICKS;
+                f.position.copy(from); f.scale.setScalar(10 + 8 * k2); f.material.opacity = k2; f.visible = true;
+            }
+            const travel = age / 64 * TRACER_SPEED, arrive = s.dist / TRACER_SPEED * 64;
+            if (travel < s.dist + TRACER_LEN && use.tracer < POOL.tracer) {
+                const dir = e.p.clone().sub(from).normalize();
+                const a = from.clone().addScaledVector(dir, Math.max(0, travel - TRACER_LEN)), b = from.clone().addScaledVector(dir, Math.min(travel, s.dist));
+                const m = take('tracer'), len = a.distanceTo(b);
+                if (len > 0.5) {
+                    m.position.copy(a).add(b).multiplyScalar(0.5);
+                    m.quaternion.setFromUnitVectors(_Y, dir);
+                    m.scale.set(0.9, len, 0.9);
+                    m.visible = true;
+                }
+            }
+            if (e.sky || age < arrive) continue;
+            const after = age - arrive;
+            if (after < PUFF_TICKS) {
+                const kind = e.blood ? 'blood' : 'puff';
+                if (use[kind] < POOL.puff) {
+                    const p = take(kind), k3 = after / PUFF_TICKS;
+                    p.position.copy(e.p); if (e.n) p.position.addScaledVector(e.n, 2);
+                    p.scale.setScalar((e.blood ? 9 : 7) + 14 * k3); p.material.opacity = 1 - k3; p.visible = true;
+                }
+            }
+            if (!e.blood && e.n && use.hole < POOL.hole) {
+                const h = take('hole');
+                h.position.copy(e.p).addScaledVector(e.n, 0.3);
+                h.lookAt(e.p.clone().add(e.n));
+                h.visible = true;
+            }
+        }
+    }
+}
+
+window.kmShots = { create: scene => new Shots(scene) };
+</script>
