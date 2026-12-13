@@ -412,7 +412,7 @@ VIEW3D_STEP = 2             # jeder 2. Tick = 32 Hz fuer die 3D-Ansicht
 VIEW3D_FIELDS = ["X", "Y", "Z", "yaw", "pitch", "health", "ducking", "team_num", "active_weapon_name",
                  "active_weapon_ammo", "armor_value", "flash_duration", "is_scoped", "balance", "inventory",
                  "has_helmet", "has_defuser", "total_ammo_left", "game_time", "round_start_time",
-                 "team_rounds_total", "is_bomb_planted", "is_airborne", "is_walking"]
+                 "team_rounds_total", "is_bomb_planted", "is_airborne", "is_walking", "crosshair_code"]
 
 
 ROUND_SECONDS = 115         # CS2-Rundenzeit nach der Freezetime
@@ -428,7 +428,7 @@ def scan_3d(demo_path: str, players: list[dict], ticks: list[int], parser=None, 
     17 Helm, 18 Defuse-Kit, 19 Reservemagazine, 20 in der Luft, 21 geht (Shift)].
 
     ``hud`` (optional) wird gefuellt mit ``clock``: [[Tick, Rundenzeit uebrig in s, Siege CT, Siege T,
-    Bombe gelegt], ...] im HUD_STEP-Raster.
+    Bombe gelegt], ...] im HUD_STEP-Raster, und ``crosshairs``: {Spieler-Index: Fadenkreuz (crosshair.decode)}.
 
     Spieler-Index wie im Replay (``players``), damit 2D und 3D dieselben
     Personen meinen. Nur fuer die Clip-Ticks - eine ganze Runde waere
@@ -436,6 +436,7 @@ def scan_3d(demo_path: str, players: list[dict], ticks: list[int], parser=None, 
     """
     from demoparser2 import DemoParser
 
+    from .crosshair import decode as decode_crosshair
     from .models3d import weapon_key
     if not ticks:
         return {}
@@ -446,6 +447,7 @@ def scan_3d(demo_path: str, players: list[dict], ticks: list[int], parser=None, 
     out: dict[int, list] = {}
     clock: dict[int, list] = {}
     last_inv: dict[int, tuple] = {}
+    codes: dict[int, str] = {}      # Crosshair-Code je Spieler (erster gefundener)
     names = ["tick", "steamid"] + fields
     cols = [df[c] if c in df.columns else [None] * len(df) for c in names]
     for row in zip(*cols):
@@ -463,6 +465,8 @@ def scan_3d(demo_path: str, players: list[dict], ticks: list[int], parser=None, 
         x, y, z = r["X"], r["Y"], r["Z"]
         if i is None or any(v is None or not math.isfinite(float(v)) for v in (x, y, z)):
             continue
+        if i not in codes and isinstance(r.get("crosshair_code"), str) and r["crosshair_code"]:
+            codes[i] = r["crosshair_code"]
         wname = r["active_weapon_name"] if isinstance(r["active_weapon_name"], str) else ""
         inv = r["inventory"]
         # Inventar als Modell-/Symbolschluessel (models3d), unbekannte Namen klein geschrieben
@@ -478,6 +482,7 @@ def scan_3d(demo_path: str, players: list[dict], ticks: list[int], parser=None, 
                                       _int(r["total_ammo_left"]), _flag(r.get("is_airborne")), _flag(r.get("is_walking"))])
     if hud is not None:
         hud["clock"] = [clock[t] for t in sorted(clock)]
+        hud["crosshairs"] = {i: x for i, c in codes.items() if (x := decode_crosshair(c))}
     return out
 
 

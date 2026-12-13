@@ -87,6 +87,47 @@
         return 0;
     }
 
+    // Fadenkreuz des Spielers (crosshair.py, Pixel bei seiner Bildhoehe -> auf diese Bildhoehe skaliert).
+    // Ohne Code: CS2-Standard. Scharfschuetzengewehre ohne Zielfernrohr haben im Spiel keins.
+    var XHAIR_DEFAULT = { shape: 'cross', dynamic: false, dot: false, t: false, rgba: [50, 250, 50, 255],
+                          outline_rgba: [0, 0, 0, 255], outline: 1, thickness: 2, gap: 3, length: 7, screen_height: 1080 };
+    var SNIPER = /^(awp|ssg08|g3sg1|scar20)$/;
+    function rgba(v) { return 'rgba(' + v[0] + ',' + v[1] + ',' + v[2] + ',' + ((v[3] == null ? 255 : v[3]) / 255).toFixed(3) + ')'; }
+    function crosshair(c, w, h, vp, xh) {
+        if (vp.scoped || SNIPER.test(vp.wkey || '')) return;
+        xh = xh || XHAIR_DEFAULT;
+        // maszstabsgetreu zur Bildhoehe des Spielers; im kleinen Player mindestens halbe Originalpixel, sonst unsichtbar
+        var s = Math.max(h / (xh.screen_height || 1080), 0.5), cx = Math.round(w / 2), cy = Math.round(h / 2);
+        var th = Math.max(1, Math.round(xh.thickness * s)), len = Math.max(1, Math.round(xh.length * s));
+        // dynamische Stile: Luecke geht beim Laufen und Schiessen auf (Naeherung, gedeckelt)
+        var spd = vp.vel ? Math.hypot(vp.vel[0], vp.vel[1]) : 0;
+        var dyn = xh.dynamic ? Math.min(10, spd / 250 * 8 + (vp.kick || 0) * 5) : 0;
+        var gap = Math.round((xh.gap + dyn) * s), o = xh.outline ? Math.max(1, Math.round(s)) : 0, half = Math.floor(th / 2);
+        var rects = [];
+        if (xh.shape === 'cross' || xh.shape === 'quad') {
+            var a = half + gap;
+            rects.push([cx + a, cy - half, len, th], [cx - a - len, cy - half, len, th], [cx - half, cy + a, th, len]);
+            if (!xh.t) rects.push([cx - half, cy - a - len, th, len]);
+        }
+        if (xh.dot || xh.shape === 'dot') rects.push([cx - half, cy - half, th, th]);
+        c.save();
+        if (o) { c.fillStyle = rgba(xh.outline_rgba); rects.forEach(function (r) { c.fillRect(r[0] - o, r[1] - o, r[2] + 2 * o, r[3] + 2 * o); }); }
+        c.fillStyle = rgba(xh.rgba);
+        rects.forEach(function (r) { c.fillRect(r[0], r[1], r[2], r[3]); });
+        if (xh.shape === 'circle' || xh.shape === 'square') {
+            var rad = gap + half + len / 2;
+            c.lineWidth = th;
+            if (o) { c.strokeStyle = rgba(xh.outline_rgba); c.lineWidth = th + 2 * o; shape(c, xh.shape, cx, cy, rad); c.lineWidth = th; }
+            c.strokeStyle = rgba(xh.rgba); shape(c, xh.shape, cx, cy, rad);
+        }
+        c.restore();
+    }
+    function shape(c, kind, cx, cy, r) {
+        c.beginPath();
+        if (kind === 'circle') c.arc(cx + 0.5, cy + 0.5, r, 0, Math.PI * 2); else c.rect(cx - r, cy - r, 2 * r, 2 * r);
+        c.stroke();
+    }
+
     function draw(c, w, h, vp, t) {
         var d = window.km && window.km.data;
         if (!vp || !d || !d.view3d) return;
@@ -106,6 +147,7 @@
             c.strokeStyle = '#000'; c.lineWidth = 1.5; c.beginPath();
             c.moveTo(0, h / 2); c.lineTo(w, h / 2); c.moveTo(w / 2, 0); c.lineTo(w / 2, h); c.stroke(); c.restore();
         }
+        crosshair(c, w, h, vp, ((d.hud && d.hud.crosshairs) || {})[vp.idx]);
         var rows = rowsAt(d, t), players = d.players || [];
 
         // ── oben: Uhr, Spielstand, Spieler ──

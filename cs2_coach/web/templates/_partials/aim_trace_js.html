@@ -101,10 +101,7 @@
         if (!aim || (mode !== 'me' && mode !== 'enemy')) return;
         var cx = w / 2, cy = h / 2, r = rowAt(t);
         if (pre) preAim(c, w, h, cx, cy, pre);
-        // Fadenkreuz
-        c.strokeStyle = uiColor('pos', '#4ade80'); c.lineWidth = 2; c.beginPath();
-        c.moveTo(cx - 10, cy); c.lineTo(cx - 3, cy); c.moveTo(cx + 3, cy); c.lineTo(cx + 10, cy);
-        c.moveTo(cx, cy - 10); c.lineTo(cx, cy - 3); c.moveTo(cx, cy + 3); c.lineTo(cx, cy + 10); c.stroke();
+        // Fadenkreuz zeichnet das Spiel-HUD (moment_hud_js): das echte des Spielers aus seinem Crosshair-Code
         // Kopf: aus der 3D-Projektion, sonst aus dem Fehlerwinkel
         var hx = null, hy = null;
         if (head) { hx = head.x; hy = head.y; }
