@@ -412,7 +412,7 @@ VIEW3D_STEP = 2             # jeder 2. Tick = 32 Hz fuer die 3D-Ansicht
 VIEW3D_FIELDS = ["X", "Y", "Z", "yaw", "pitch", "health", "ducking", "team_num", "active_weapon_name",
                  "active_weapon_ammo", "armor_value", "flash_duration", "is_scoped", "balance", "inventory",
                  "has_helmet", "has_defuser", "total_ammo_left", "game_time", "round_start_time",
-                 "team_rounds_total", "is_bomb_planted"]
+                 "team_rounds_total", "is_bomb_planted", "is_airborne", "is_walking"]
 
 
 ROUND_SECONDS = 115         # CS2-Rundenzeit nach der Freezetime
@@ -425,7 +425,7 @@ def scan_3d(demo_path: str, players: list[dict], ticks: list[int], parser=None, 
     [0 Index, 1-3 x/y/z, 4 yaw, 5 pitch, 6 hp, 7 geduckt, 8 Seite (2=T, 3=CT), 9 Waffen-Schluessel
     (models3d.WEAPONS), 10 Waffenname, 11 Munition im Magazin, 12 Ruestung, 13 geblendet, 14 Zielfernrohr,
     15 Geld, 16 Inventar (Liste; None = unveraendert seit der letzten Zeile dieses Spielers),
-    17 Helm, 18 Defuse-Kit, 19 Reservemagazine].
+    17 Helm, 18 Defuse-Kit, 19 Reservemagazine, 20 in der Luft, 21 geht (Shift)].
 
     ``hud`` (optional) wird gefuellt mit ``clock``: [[Tick, Rundenzeit uebrig in s, Siege CT, Siege T,
     Bombe gelegt], ...] im HUD_STEP-Raster.
@@ -475,10 +475,15 @@ def scan_3d(demo_path: str, players: list[dict], ticks: list[int], parser=None, 
                                       _int(r["active_weapon_ammo"]), _int(r["armor_value"]),
                                       bool(_float(r["flash_duration"]) > 0), bool(r["is_scoped"]),
                                       _int(r["balance"]), inv_out, bool(r["has_helmet"]), bool(r["has_defuser"]),
-                                      _int(r["total_ammo_left"])])
+                                      _int(r["total_ammo_left"]), _flag(r.get("is_airborne")), _flag(r.get("is_walking"))])
     if hud is not None:
         hud["clock"] = [clock[t] for t in sorted(clock)]
     return out
+
+
+def _flag(v) -> bool:
+    """Bool-Feld aus der Demo; fehlt es (aeltere Demos, NaN), ist es falsch."""
+    return bool(v) and not (isinstance(v, float) and math.isnan(v))
 
 
 def _float(v) -> float:

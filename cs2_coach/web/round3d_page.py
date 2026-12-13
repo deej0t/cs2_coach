@@ -23,7 +23,7 @@ from ..maps import MAP_RADAR_DATA
 from ..obsidian import export_sort_key
 from .moments_page import CACHE_DIR, MAX_EXPORTS, _export_dir, _load, _me
 
-ROUND3D_VERSION = 2         # erhoehen, wenn sich der Inhalt einer Runden-Szene aendert
+ROUND3D_VERSION = 3         # erhoehen, wenn sich der Inhalt einer Runden-Szene aendert
 _locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
 _warming: set[str] = set()

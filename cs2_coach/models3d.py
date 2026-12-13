@@ -52,7 +52,10 @@ WEAPONS = {
     "decoy": "weapons/models/grenade/decoy/weapon_decoy",
 }
 PISTOLS = {"cz75a", "deagle", "elite", "fiveseven", "glock", "hkp2000", "p250", "revolver", "taser", "tec9", "usp_silencer"}
-MOVES = ("idle", "idle_crouch", "run_n", "run_s", "run_e", "run_w", "crouch_n", "crouch_s", "crouch_e", "crouch_w")
+# Gang in 8 Richtungen (run = rennen, walk = Shift-Gehen, crouch = geduckt) plus In-der-Luft-Haltungen
+DIRS8 = ("n", "ne", "e", "se", "s", "sw", "w", "nw")
+MOVES = (("idle", "idle_crouch") + tuple(f"{g}_{d}" for g in ("run", "walk", "crouch") for d in DIRS8)
+         + ("inair_stand", "inair_n", "inair_s", "inair_e", "inair_w"))
 CLASSES = ("rifle", "pistol", "knife")
 
 # Namen, die die Demo anders schreibt als die Modelle
