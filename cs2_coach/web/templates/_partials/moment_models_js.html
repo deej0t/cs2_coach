@@ -474,6 +474,10 @@ class ViewModel {
                 // die rechte Hand dorthin setzen, wo sie beim Gewehr liegt (vorn, rechts, unter dem Auge)
                 holder.add(fig.root);
                 holder.rotation.z = -Math.PI / 2;
+                holder.scale.x = -1;        // die Clips kommen gespiegelt an: Messerhand lag links, die freie rechts
+                // freie linke Hand weg (im Spiel beim Messer/Granate/C4 kaum zu sehen; sonst schwebt sie gross im Bild)
+                const cl = fig.root.getObjectByName('clavicle_L');
+                if (cl) cl.scale.setScalar(1e-4);
                 holder.updateMatrixWorld(true);
                 const hp = fig.bones.hand_R.getWorldPosition(new THREE.Vector3());
                 holder.position.set(VM_HAND[0] - hp.x, VM_HAND[1] - hp.y, VM_HAND[2] - hp.z);
