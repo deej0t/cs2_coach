@@ -121,6 +121,44 @@ EXTRA_CLIPS = {
 # Ego-Haltungen aus den Viewmodel-Animationen (Messer/Granate/C4 - deren Welt-Haltung laesst den Arm haengen)
 VIEW_CLIPS = {"vm_knife": "knife/_default_knife/idle_knife", "vm_nade": "grenade/_default_grenade/idle_grenade",
               "vm_c4": "equipment/c4/idle_c4"}
+# Ego-Haltung je Waffe (Viewmodel-Idle aus pak01; USP-S/M4A1-S haben keinen eigenen -> Klassen-Standard vm_pistol/vm_rifle)
+VIEW_CLIPS.update({
+    "vm_ak47": "rifle/rifle_ak/idle_ak",
+    "vm_aug": "rifle/rifle_aug/idle_aug",
+    "vm_awp": "rifle/rifle_awp/idle_awp",
+    "vm_bizon": "rifle/rifle_bizon/idle_bizon",
+    "vm_cz75a": "pistol/pistol_cz75a/idle_cz75a",
+    "vm_deagle": "pistol/pistol_deagle/idle_deagle",
+    "vm_elite": "pistol/pistol_elite/idle_elite",
+    "vm_famas": "rifle/rifle_famas/idle_famas",
+    "vm_fiveseven": "pistol/pistol_fiveseven/idle_fiveseven",
+    "vm_g3sg1": "rifle/rifle_g3sg1/idle1_g3sg1",
+    "vm_galilar": "rifle/rifle_galilar/idle_galilar",
+    "vm_glock": "pistol/pistol_glock18/idle_glock",
+    "vm_hkp2000": "pistol/pistol_hkp2000/idle_hkp",
+    "vm_m249": "rifle/rifle_m249/idle1_m249",
+    "vm_m4a1": "rifle/rifle_m4a4/idle_m4a4",
+    "vm_mac10": "rifle/rifle_mac10/idle_mac10",
+    "vm_mag7": "rifle/rifle_mag7/idle_mag7",
+    "vm_mp5sd": "rifle/rifle_mp5sd/idle_mp5sd",
+    "vm_mp7": "rifle/rifle_mp7/idle_mp7",
+    "vm_mp9": "rifle/rifle_mp9/idle_mp9",
+    "vm_negev": "rifle/rifle_negev/idle_negev",
+    "vm_nova": "rifle/rifle_nova/idle_nova",
+    "vm_p250": "pistol/pistol_p250/idle_p250",
+    "vm_p90": "rifle/rifle_p90/idle_p90",
+    "vm_pistol": "pistol/_default_pistol/idle_pistol",
+    "vm_revolver": "pistol/pistol_revolver/idle_revolver",
+    "vm_rifle": "rifle/_default_rifle/idle_rifle",
+    "vm_sawedoff": "rifle/rifle_sawedoff/idle_sawedoff",
+    "vm_scar20": "rifle/rifle_scar20/idle_scar20",
+    "vm_sg556": "rifle/rifle_sg556/idle_sg556",
+    "vm_ssg08": "rifle/rifle_ssg08/idle_ssg08",
+    "vm_taser": "pistol/pistol_taser/idle_taser",
+    "vm_tec9": "pistol/pistol_tec9/idle_tec9",
+    "vm_ump45": "rifle/rifle_ump45/idle_ump45",
+    "vm_xm1014": "rifle/rifle_xm1014/idle_xm1014",
+})
 
 
 def clip_paths() -> dict[str, str]:

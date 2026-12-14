@@ -410,6 +410,14 @@ const VM_SHIFT = [3, -4, -5];
 // Viewmodel-Skelett (buildVm): Engine-Standardwerte statt geschaetzter Verschiebung - viewmodel_offset_x/y/z = 1/1/-1
 // (rechts/vorn/oben) und viewmodel_fov 60 (horizontal bei 4:3 -> 46,8 Grad vertikal). Stehen nicht in den Dateien.
 const VM_OFFSET_CS2 = [1, -1, -1], VM_FOV_V = 2 * Math.atan(Math.tan(30 * Math.PI / 180) * 0.75) * 180 / Math.PI;
+// Viewmodel-Idle je Waffe (models3d.VIEW_CLIPS); USP-S/M4A1-S haben keinen eigenen -> Klassen-Standard
+function vmClipFor(key) {
+    if (NADES.has(key)) return 'vm_nade';
+    if (key === 'c4') return 'vm_c4';
+    if (wclass(key) === 'knife') return 'vm_knife';
+    return manifest && manifest.clips['vm_' + key] ? 'vm_' + key : 'vm_' + wclass(key);
+}
+
 class ViewModel {
     // Eigene Szene, gezeichnet nach der Welt mit frischem Tiefenpuffer (moment_3d_js):
     // Arme und Waffe verdecken sich richtig und stecken nie in Waenden - wie ein Viewmodel im Spiel.
@@ -432,8 +440,10 @@ class ViewModel {
         const id = side + ':' + key;
         if (this.cache[id]) return this.cache[id];
         this.cache[id] = (async () => {
-            // Messer/Granate/C4: mit der Viewmodel-Haltung aus dem Spiel auf deren eigenem Skelett (buildVm)
-            if (wclass(key) === 'knife') return this.buildVm(side, key);
+            // Ego-Haltung aus dem Spiel (Viewmodel-Clip auf dessen eigenem Skelett), sobald exportiert;
+            // sonst wie bisher aus der Haltung der Figur (Messer/Granate/C4 ohne Clip: keine Ego-Waffe)
+            if (manifest.clips[vmClipFor(key)]) return this.buildVm(side, key);
+            if (wclass(key) === 'knife') return null;
             const f = wfile(key, side);
             if (!f) return null;
             const fig = new Figure(side);
@@ -480,7 +490,7 @@ class ViewModel {
     // arm_lower -> hand, root_motion -> wpn; ohne Wirbelsaeule/Schluesselbein). Kamera = root_motion. Die Arm-Netze des
     // Agenten werden an die gleichnamigen Knochen dieses Skeletts gebunden, die Waffe an wpn.
     async buildVm(side, key) {
-        const clip = NADES.has(key) ? 'vm_nade' : (key === 'c4' ? 'vm_c4' : 'vm_knife');
+        const clip = vmClipFor(key);
         const f = wfile(key, side);
         if (!f || !manifest.clips[clip]) return null;
         const fig = new Figure(side);
