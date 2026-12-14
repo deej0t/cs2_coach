@@ -154,6 +154,35 @@ function applyGrip(hands) {
         for (const fg of h.fingers) fg.bones.forEach((b, i) => rotateWorld(b, ax, h.sign * fg.ang[i]));
     }
 }
+// Objekt um einen Weltpunkt drehen (Lage und Ausrichtung)
+function rotateAround(obj, point, axis, ang) {
+    if (!obj || !ang) return;
+    _q.setFromAxisAngle(axis, ang);
+    obj.parent.updateMatrixWorld(true);
+    const wp = obj.getWorldPosition(new THREE.Vector3()).sub(point).applyQuaternion(_q).add(point);
+    obj.position.copy(obj.parent.worldToLocal(wp));
+    rotateWorld(obj, axis, ang);
+}
+
+// Zwei-Knochen-IK (Oberarm, Unterarm, Hand) analytisch in Weltkoordinaten (nach D. Holden, "Simple Two Joint IK")
+function twoBoneIK(A, B, C, t) {
+    const a = A.getWorldPosition(new THREE.Vector3()), b = B.getWorldPosition(new THREE.Vector3()), c = C.getWorldPosition(new THREE.Vector3());
+    const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const lab = a.distanceTo(b), lcb = b.distanceTo(c), lat = cl(a.distanceTo(t), 1e-3, lab + lcb - 1e-3);
+    const ac = c.clone().sub(a).normalize(), ab = b.clone().sub(a).normalize(), ba = a.clone().sub(b).normalize();
+    const bc = c.clone().sub(b).normalize(), at = t.clone().sub(a).normalize();
+    const ac_ab0 = Math.acos(cl(ac.dot(ab), -1, 1)), ba_bc0 = Math.acos(cl(ba.dot(bc), -1, 1)), ac_at0 = Math.acos(cl(ac.dot(at), -1, 1));
+    const ac_ab1 = Math.acos(cl((lcb * lcb - lab * lab - lat * lat) / (-2 * lab * lat), -1, 1));
+    const ba_bc1 = Math.acos(cl((lat * lat - lab * lab - lcb * lcb) / (-2 * lab * lcb), -1, 1));
+    const axis0 = new THREE.Vector3().crossVectors(ac, ab);
+    if (axis0.lengthSq() < 1e-10) axis0.set(0, 0, 1);
+    axis0.normalize();
+    const axis1 = new THREE.Vector3().crossVectors(ac, at);
+    rotateWorld(A, axis0, ac_ab1 - ac_ab0);
+    rotateWorld(B, axis0, ba_bc1 - ba_bc0);
+    if (axis1.lengthSq() > 1e-10) rotateWorld(A, axis1.normalize(), ac_at0);
+}
+
 function rotateWorld(bone, axis, ang) {
     if (!bone) return;
     bone.parent.getWorldQuaternion(_pq);
@@ -184,7 +213,10 @@ class Figure {
             conv.add(body);
             this.root.add(conv);
             this.bones = {};
-            body.traverse(o => { if (['wpn', 'hand_R', 'spine_1', 'spine_2', 'neck_0', 'head_0'].includes(o.name)) this.bones[o.name] = o; });
+            body.traverse(o => { if (['wpn', 'wpnPivot', 'hand_R', 'hand_L', 'arm_upper_R', 'arm_upper_L', 'arm_lower_R', 'arm_lower_L',
+                                      'spine_1', 'spine_2', 'neck_0', 'head_0'].includes(o.name)) this.bones[o.name] = o; });
+            this.body = body;
+
             this.rest = {};
             ['spine_1', 'spine_2', 'neck_0'].forEach(n => { if (this.bones[n]) this.rest[n] = this.bones[n].quaternion.clone(); });
             this.grip = setupGrip(body);
@@ -212,8 +244,41 @@ class Figure {
         // Aktionen/Halten nur auf dem Oberkoerper - die Beine bleiben beim Gang (wie die Ebenen im Spiel)
         if (UPPER_CLIP.test(name) && this.upperBones && this.upperBones.size)
             clip.tracks = clip.tracks.filter(t => this.upperBones.has(t.name.slice(0, t.name.lastIndexOf('.'))));
+        this.ensureIkNodes(g.scene);
         this.actions[name] = this.mixer.clipAction(clip);
         return this.actions[name];
+    }
+
+    // Haltepunkte wie im Spiel: wpnHand_R/L (an der Waffe, Kind von wpn) und attachHand_R/L (an der Hand). Das
+    // Agenten-Skelett hat sie nicht - mit ihrer Ruhelage aus der Clip-Datei anhaengen, dann animiert der Clip sie mit
+    ensureIkNodes(scene) {
+        if (this.ik || !this.body) return;
+        const src = {};
+        scene.traverse(o => { src[o.name] = o; });
+        this.ik = {};
+        for (const [n, par] of [['wpnHand_R', 'wpn'], ['wpnHand_L', 'wpn'], ['attachHand_R', 'hand_R'], ['attachHand_L', 'hand_L']]) {
+            const s0 = src[n], p = this.body.getObjectByName(par);
+            if (!s0 || !p) continue;
+            const o = new THREE.Object3D();
+            o.name = n; o.position.copy(s0.position); o.quaternion.copy(s0.quaternion); o.scale.copy(s0.scale);
+            p.add(o);
+            this.ik[n] = o;
+        }
+    }
+
+    // Hand per Zwei-Knochen-IK so, dass ihr Haltepunkt (attachHand) auf dem der Waffe (wpnHand) liegt
+    solveHand(side) {
+        const up = this.bones['arm_upper_' + side], lo = this.bones['arm_lower_' + side], hd = this.bones['hand_' + side];
+        const att = this.ik['attachHand_' + side], tgt = this.ik['wpnHand_' + side];
+        if (!up || !lo || !hd || !att || !tgt) return;
+        att.updateMatrix();
+        const T = tgt.matrixWorld.clone().multiply(att.matrix.clone().invert());
+        const tp = new THREE.Vector3(), tq = new THREE.Quaternion(), ts = new THREE.Vector3();
+        T.decompose(tp, tq, ts);
+        twoBoneIK(up, lo, hd, tp);
+        hd.parent.getWorldQuaternion(_pq);
+        hd.quaternion.copy(_pq.invert().multiply(tq));
+        hd.updateMatrixWorld(true);
     }
 
     handPos(out) { return this.bones && this.bones.hand_R ? this.bones.hand_R.getWorldPosition(out) : null; }
@@ -341,9 +406,13 @@ class Figure {
         this.root.updateMatrixWorld(true);
         // Oberkoerper dreht zum Blick, die Beine bleiben stehen (Rest aus updateFeet): auf Wirbelsaeule und Hals verteilt
         const twist = wrapDeg(p.yaw - this.footYaw) * Math.PI / 180;
+        // Brust als Drehpunkt fuer die Waffe: wpn haengt an root_motion, nicht an der Wirbelsaeule - ohne Mitdrehen
+        // blieben Waffe und Haltepunkte stehen, waehrend der Oberkoerper sich dreht
+        const chest = this.bones.spine_2 ? this.bones.spine_2.getWorldPosition(new THREE.Vector3()) : null;
         rotateWorld(this.bones.spine_1, _up, twist * 0.3);
         rotateWorld(this.bones.spine_2, _up, twist * 0.4);
         rotateWorld(this.bones.neck_0, _up, twist * 0.3);
+        if (chest) rotateAround(this.bones.wpnPivot, chest, _up, twist * 0.7);
         // Blickneigung auf Wirbelsaeule und Hals verteilen (pitch positiv = nach unten)
         const y = p.yaw * Math.PI / 180;
         _axis.set(Math.sin(y), -Math.cos(y), 0);
@@ -351,10 +420,19 @@ class Figure {
         rotateWorld(this.bones.spine_1, _axis, ang * 0.3);
         rotateWorld(this.bones.spine_2, _axis, ang * 0.3);
         rotateWorld(this.bones.neck_0, _axis, ang * 0.4);
+        if (chest) rotateAround(this.bones.wpnPivot, chest, _axis, ang * 0.6);
         // Rueckstoss: kurz nach jedem Schuss ruckt der Oberkoerper ein paar Grad hoch (p.kick 1 -> 0)
-        if (p.kick) { rotateWorld(this.bones.spine_2, _axis, p.kick * 0.05); rotateWorld(this.bones.neck_0, _axis, p.kick * 0.03); }
+        if (p.kick) {
+            rotateWorld(this.bones.spine_2, _axis, p.kick * 0.05); rotateWorld(this.bones.neck_0, _axis, p.kick * 0.03);
+            if (chest) rotateAround(this.bones.wpnPivot, chest, _axis, p.kick * 0.05);
+        }
+        // Haende an die Waffe (IK wie im Spiel); die linke nur bei Gewehr/Pistole - Messer & Co. halten einhaendig
+        if (this.ik) {
+            this.solveHand('R');
+            const cls = wclass(p.wkey);
+            if (cls === 'rifle' || cls === 'pistol') this.solveHand('L');
+        } else this.snapGrip();
         if (this.grip) applyGrip(this.grip);
-        this.snapGrip();
     }
 
     // Schrittlaenge (Einheiten je Zyklus) der aktuellen Gangart-Mischung; null, solange kein Clip geladen ist
