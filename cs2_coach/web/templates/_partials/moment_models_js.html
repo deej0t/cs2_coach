@@ -407,6 +407,9 @@ class Figure {
 // Kamera-Raum: -Z vorne, +Y oben, +X rechts. Spiel-Rahmen: +X vorne, +Y links, +Z oben.
 const G2C = new THREE.Matrix4().set(0, -1, 0, 0,  0, 0, 1, 0,  -1, 0, 0, 0,  0, 0, 0, 1);
 const VM_SHIFT = [3, -4, -5];
+// Viewmodel-Skelett (buildVm): Engine-Standardwerte statt geschaetzter Verschiebung - viewmodel_offset_x/y/z = 1/1/-1
+// (rechts/vorn/oben) und viewmodel_fov 60 (horizontal bei 4:3 -> 46,8 Grad vertikal). Stehen nicht in den Dateien.
+const VM_OFFSET_CS2 = [1, -1, -1], VM_FOV_V = 2 * Math.atan(Math.tan(30 * Math.PI / 180) * 0.75) * 180 / Math.PI;
 class ViewModel {
     // Eigene Szene, gezeichnet nach der Welt mit frischem Tiefenpuffer (moment_3d_js):
     // Arme und Waffe verdecken sich richtig und stecken nie in Waenden - wie ein Viewmodel im Spiel.
@@ -429,9 +432,8 @@ class ViewModel {
         const id = side + ':' + key;
         if (this.cache[id]) return this.cache[id];
         this.cache[id] = (async () => {
-            // Messer/Granate/C4: korrekt nur mit dem Viewmodel-Skelett + Kamera-Skelett des Spiels
-            // (animation/skeletons/characters/viewmodel, camera) - bis das steht, keine Ego-Waffe statt einer falschen
-            if (wclass(key) === 'knife') return null;
+            // Messer/Granate/C4: mit der Viewmodel-Haltung aus dem Spiel auf deren eigenem Skelett (buildVm)
+            if (wclass(key) === 'knife') return this.buildVm(side, key);
             const f = wfile(key, side);
             if (!f) return null;
             const fig = new Figure(side);
@@ -474,6 +476,65 @@ class ViewModel {
         })().catch(() => null);
         return this.cache[id];
     }
+    // Viewmodel wie im Spiel: Der Clip bringt das Viewmodel-Skelett mit (v_animbiped: root_motion -> armUpperShoulder ->
+    // arm_lower -> hand, root_motion -> wpn; ohne Wirbelsaeule/Schluesselbein). Kamera = root_motion. Die Arm-Netze des
+    // Agenten werden an die gleichnamigen Knochen dieses Skeletts gebunden, die Waffe an wpn.
+    async buildVm(side, key) {
+        const clip = NADES.has(key) ? 'vm_nade' : (key === 'c4' ? 'vm_c4' : 'vm_knife');
+        const f = wfile(key, side);
+        if (!f || !manifest.clips[clip]) return null;
+        const fig = new Figure(side);
+        if (!fig.ready) return null;
+        await fig.ready;
+        if (!fig.ok) return null;
+        const g = await load(manifest.clips[clip]);
+        const rig = SkeletonUtils.clone(g.scene);
+        const conv = new THREE.Group();
+        conv.matrixAutoUpdate = false;
+        conv.matrix.copy(CONV);
+        conv.add(rig);
+        const mixer = new THREE.AnimationMixer(rig);
+        mixer.clipAction(g.animations[0]).play();
+        mixer.update(0);
+        conv.updateMatrixWorld(true);
+        const nodes = {};
+        rig.traverse(o => { nodes[o.name] = o; });
+        if (!nodes.root_motion || !nodes.wpn) return null;
+        const holder = new THREE.Group();
+        holder.add(conv);
+        // Kamera = root_motion (nur Lage/Drehung; der Massstab glTF-Meter -> Spieleinheiten steckt in CONV)
+        const rp = new THREE.Vector3(), rq = new THREE.Quaternion(), rs = new THREE.Vector3();
+        nodes.root_motion.matrixWorld.decompose(rp, rq, rs);
+        const camM = new THREE.Matrix4().compose(rp, rq, new THREE.Vector3(1, 1, 1));
+        // Knochen ohne Gegenstueck im Viewmodel-Skelett (Rumpf, Beine, Ausruestung): auf einen Punkt hinter der Kamera
+        // zusammengezogen - die Viewmodel-Arme haengen direkt an der Kamera, der Rumpf gehoert nicht ins Bild
+        const sink = new THREE.Object3D();
+        sink.position.copy(new THREE.Vector3(-80, 0, 0).applyMatrix4(camM));
+        sink.scale.setScalar(1e-4);
+        holder.add(sink);
+        const vmBone = n => nodes[n] || nodes[n.replace(/_TWIST\d*$/, '')]
+            || (/^(clavicle|scapula)_[LR]$/.test(n) ? nodes['armUpperShoulder_' + n.slice(-1)] : null) || sink;
+        let arms = 0;
+        fig.root.traverse(o => {
+            if (!o.isMesh) return;
+            o.frustumCulled = false;
+            if (o.material) { o.material = o.material.clone(); o.material.fog = false; }
+            const fp = /firstperson/.test(o.name);
+            o.visible = fp;
+            if (fp && o.isSkinnedMesh) {
+                arms++;
+                const bones = o.skeleton.bones.map(b => vmBone(b.name));
+                o.bind(new THREE.Skeleton(bones, o.skeleton.boneInverses), o.bindMatrix);
+            }
+        });
+        holder.add(fig.root);
+        nodes.wpn.add(weaponWrap(await load(f)));
+        // Kamera auf root_motion: der Halter traegt dessen Inverse (Halter-Raum = X vorn, Y links, Z oben, Ursprung Auge)
+        holder.matrixAutoUpdate = false;
+        holder.matrix.copy(camM).invert();
+        holder.userData = { arms, vm: true };
+        return holder;
+    }
     set(key, side, t) {
         if (key === this.key) return;
         // Wechsel: neue Waffe von unten hochziehen (nicht beim ersten Bild oder nach einem Sprung im Zeitstrahl)
@@ -495,18 +556,24 @@ class ViewModel {
             draw = age >= 0 && age < 0.4 ? 1 - age / 0.4 : 0;
             if (age < 0 || age > 1) this.drawAt = null;
         }
-        const m = new THREE.Matrix4().makeTranslation(VM_SHIFT[0] - 2.5 * k, VM_SHIFT[1] + 2 * rl,
-                                                      VM_SHIFT[2] + 0.6 * k - 9 * rl - 14 * draw)
+        const sh = this.isVm() ? VM_OFFSET_CS2 : VM_SHIFT;
+        const m = new THREE.Matrix4().makeTranslation(sh[0] - 2.5 * k, sh[1] + 2 * rl,
+                                                      sh[2] + 0.6 * k - 9 * rl - 14 * draw)
             .multiply(new THREE.Matrix4().makeRotationY(-0.06 * k + 0.5 * rl + 0.6 * draw))
             .multiply(new THREE.Matrix4().makeRotationX(-0.6 * rl));
         this.camera.updateMatrixWorld();
         this.group.matrix.copy(this.camera.matrixWorld).multiply(G2C).multiply(m);
     }
+    isVm() { const c = this.group.children[0]; return !!(c && c.userData && c.userData.vm); }
     render(renderer) {
         if (!this.visible) return;
         renderer.autoClear = false;
         renderer.clearDepth();
+        // Viewmodel-Skelett: eigenes Sichtfeld wie im Spiel (viewmodel_fov), danach zurueck
+        const fov = this.camera.fov, vm = this.isVm();
+        if (vm) { this.camera.fov = VM_FOV_V; this.camera.updateProjectionMatrix(); }
         renderer.render(this.scene, this.camera);
+        if (vm) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
         renderer.autoClear = true;
     }
 }
