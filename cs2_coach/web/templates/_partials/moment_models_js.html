@@ -407,7 +407,7 @@ class Figure {
 // Kamera-Raum: -Z vorne, +Y oben, +X rechts. Spiel-Rahmen: +X vorne, +Y links, +Z oben.
 const G2C = new THREE.Matrix4().set(0, -1, 0, 0,  0, 0, 1, 0,  -1, 0, 0, 0,  0, 0, 0, 1);
 const VM_SHIFT = [3, -4, -5];
-const VM_HAND = [16, -7, -9];      // rechte Hand der Viewmodel-Haltungen relativ zum Auge (vorn, links, oben)
+const VM_HAND = [15, -5, -9.5];      // rechte Hand der Viewmodel-Haltungen relativ zum Auge (vorn, links, oben)
 class ViewModel {
     // Eigene Szene, gezeichnet nach der Welt mit frischem Tiefenpuffer (moment_3d_js):
     // Arme und Waffe verdecken sich richtig und stecken nie in Waenden - wie ein Viewmodel im Spiel.
@@ -475,9 +475,6 @@ class ViewModel {
                 holder.add(fig.root);
                 holder.rotation.z = -Math.PI / 2;
                 holder.scale.x = -1;        // die Clips kommen gespiegelt an: Messerhand lag links, die freie rechts
-                // freie linke Hand weg (im Spiel beim Messer/Granate/C4 kaum zu sehen; sonst schwebt sie gross im Bild)
-                const cl = fig.root.getObjectByName('clavicle_L');
-                if (cl) cl.scale.setScalar(1e-4);
                 holder.updateMatrixWorld(true);
                 const hp = fig.bones.hand_R.getWorldPosition(new THREE.Vector3());
                 holder.position.set(VM_HAND[0] - hp.x, VM_HAND[1] - hp.y, VM_HAND[2] - hp.z);
