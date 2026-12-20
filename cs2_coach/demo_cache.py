@@ -20,7 +20,7 @@ from collections import OrderedDict
 EVENTS = ("round_end", "round_freeze_end", "player_death", "weapon_fire", "player_hurt",
           "smokegrenade_detonate", "smokegrenade_expired", "inferno_startburn", "inferno_expire",
           "flashbang_detonate", "hegrenade_detonate", "decoy_started", "decoy_detonate", "bomb_planted", "player_blind", "bomb_defused", "bomb_exploded",
-          "fire_bullets", "weapon_reload")
+          "fire_bullets", "weapon_reload", "begin_new_match")
 MAX_DEMOS = 2               # so viele Demos bleiben im Speicher (je ~10-40 MB)
 
 _store: OrderedDict[str, dict] = OrderedDict()
@@ -109,5 +109,6 @@ class CachedParser:
 
 
 def cached_parser(path) -> CachedParser:
-    """Ersatz fuer ``DemoParser(path)`` (gleiche Methoden)."""
-    return CachedParser(path)
+    """Ersatz fuer ``DemoParser(path)`` (gleiche Methoden), ohne FACEIT-Vorrunde (match_window.py)."""
+    from .match_window import windowed
+    return windowed(CachedParser(path))

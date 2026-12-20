@@ -270,7 +270,8 @@ def scan_duel(demo_path: str, me: str, killer: str, death_tick: int, parser=None
 
     ``parser``: gemeinsamer (demo_cache.CachedParser) - sonst ein eigener."""
     from demoparser2 import DemoParser
-    p = parser or DemoParser(demo_path)
+    from .match_window import windowed
+    p = parser or windowed(DemoParser(demo_path))
     ticks = duel_ticks(death_tick)
     df = p.parse_ticks(DUEL_FIELDS, ticks=ticks)
     rows = [{"tick": t, "steamid": str(s), "X": x, "Y": y, "yaw": yw, "spotted_by": sp}

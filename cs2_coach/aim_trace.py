@@ -183,7 +183,8 @@ def scan(demo_path: str, me: str, enemy: str, start_tick: int, end_tick: int,
          sight_tick: int | None = None, parser=None) -> dict:
     """Liest das Fenster aus der Demo (jeder Tick, nur du und der Gegner)."""
     from demoparser2 import DemoParser
-    p = parser or DemoParser(demo_path)
+    from .match_window import windowed
+    p = parser or windowed(DemoParser(demo_path))
     ticks = list(range(max(start_tick, 0), end_tick + 1))
     df = p.parse_ticks(FIELDS, ticks=ticks)
     rows = [{"tick": t, "steamid": str(s), "X": x, "Y": y, "Z": z, "yaw": yw, "pitch": pt, "ducking": bool(d)}

@@ -21,7 +21,7 @@
 - **Metrik-Bedeutung geändert → `METRICS_VERSION` bump + `METRICS_FIXES`**; neues Feld → `SCHEMA_FEATURES`. Ältere Exports defensiv lesen.
 - Nur Analysen des eigenen Spielers in den Vault (`obsidian.is_own_player()`).
 - Radar-Transform nur serverseitig (`maps.game_to_radar()`), nie in JS.
-- Side-Logik: `team_number` ist Roster, nicht Seite; Seite aus `player_death.team_num` (2=T, 3=CT). MR12, OT: erste OT-Hälfte = Seite der 2. Hälfte, dann Wechsel alle 3 Runden. Side-Ableitung nicht „fixen“.
+- Side-Logik: `team_number` ist Roster, nicht Seite; Seite aus `player_death.team_num` (2=T, 3=CT). MR12, OT: Seitenwechsel nur zur Halbzeit jeder OT (3 Runden), nie zu Beginn einer OT. Side-Ableitung nicht „fixen“.
 - **Secrets nie ins Repo** (RCON-Passwort, Tokens, Heartbeat-URL, Cloudflare-Token).
 - Docker: Container nur nach Image-Rebuild recreaten; nie `entrypoint:` in Compose; Port `"5001:5000"`; nach Recreate von außen prüfen (`https://cs2-coach.deej0t.eu/` → 302).
 - Unraid-Skripte: nur LF, Cron auf /boot mit `bash`, vor Schreiben unter `/mnt/user` `mountpoint -q /mnt/user`.

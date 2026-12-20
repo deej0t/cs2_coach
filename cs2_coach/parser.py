@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from demoparser2 import DemoParser
+from .match_window import windowed
 
 
 @dataclass
@@ -450,7 +451,8 @@ def parse_demo(demo_path: str, player_name: str = "", steam_id: str = "") -> Mat
     match_date = match_dt.strftime("%Y-%m-%d")
     match_datetime = match_dt.strftime("%Y-%m-%d %H:%M")
 
-    parser = DemoParser(str(path))
+    # FACEIT: Vorrunde vor begin_new_match abschneiden (match_window.py)
+    parser = windowed(DemoParser(str(path)))
     header = parser.parse_header()
     map_name = header.get("map_name", "unknown")
 
@@ -1111,6 +1113,9 @@ def _own_side_for_round(round_idx: int, starting_side: str) -> str:
     swaps every 3 rounds. Measured 2026-11-08 (Anubis 16:14): the player was
     CT in rounds 13-27 and T in 28-30; the old "back to the starting side"
     rule flipped all six OT rounds and turned the win into a 14:16 loss.
+    Sides only swap at each OT's halftime, never when the next OT starts.
+    Measured 2026-12-20 (FACEIT Anubis 17:19, CT start): T 25-27, CT 28-33,
+    T 34-36 - the old "every 3 rounds" swap flipped the whole second OT.
     """
     start_side = starting_side if starting_side in ("T", "CT") else "T"
     swap_side = "CT" if start_side == "T" else "T"
@@ -1120,8 +1125,9 @@ def _own_side_for_round(round_idx: int, starting_side: str) -> str:
     if round_idx < _MR12_HALF * 2:
         return swap_side
     # Overtime
-    ot_idx = round_idx - _MR12_HALF * 2
-    return swap_side if (ot_idx // _OT_HALF) % 2 == 0 else start_side
+    # OT halves: swap, start | start, swap | swap, start | ...
+    ot_half = (round_idx - _MR12_HALF * 2) // _OT_HALF
+    return swap_side if ((ot_half + 1) // 2) % 2 == 0 else start_side
 
 
 def _is_own_round(round_idx: int, starting_side: str, winner: str) -> bool:
