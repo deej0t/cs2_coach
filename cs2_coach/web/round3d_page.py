@@ -193,8 +193,8 @@ def create_blueprint(load_config, config_path) -> Blueprint:
         """Team-Comms der Runde (round_voice.py, nur Demos mit Voice)."""
         from .. import round_voice
         blob, t0, err = round_voice.cached(load_config(), Path(config_path()), filename, round_num)
-        if blob is None:
-            return jsonify({"error": err}), 404
+        if blob is None:     # voice: Demo hat Voice, nur diese Runde ist still
+            return jsonify({"error": err, "voice": err.startswith("In dieser Runde")}), 404
         resp = Response(blob, mimetype="audio/ogg")
         resp.headers["X-Start-Tick"] = str(t0)
         return resp

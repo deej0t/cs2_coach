@@ -2601,6 +2601,7 @@ def _get_exports(cfg: dict) -> list[dict]:
                 "datetime": dt_str,
                 "time_hour": time_hour,
                 "map": match.get("map", "?"),
+                "source": match.get("source", "valve"),
                 "total_rounds": match.get("total_rounds", 0),
                 "score": f"{match.get('score_own', '?')}:{match.get('score_enemy', '?')}",
                 "result": match.get("result", "?"),

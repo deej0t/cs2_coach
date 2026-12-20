@@ -48,6 +48,13 @@
             {% endif %}
         {% endfor %}
     </select>
+    {% if exports|selectattr('source', 'equalto', 'faceit')|list %}
+    <select id="source-filter" class="input" style="width: auto; min-height: 30px; padding: 3px 10px; font-size: 12px; background: var(--color-bg);">
+        <option value="">{{ _('FACEIT + Premier') }}</option>
+        <option value="faceit">FACEIT</option>
+        <option value="valve">{{ _('Premier/MM') }}</option>
+    </select>
+    {% endif %}
     {% if all_players|length > 1 %}
     <span style="width: 1px; height: 20px; background: var(--color-divider); margin: 0 4px;"></span>
     <select id="player-filter" class="input" style="width: auto; min-height: 30px; padding: 3px 10px; font-size: 12px; background: var(--color-bg);">
@@ -76,11 +83,11 @@
     </thead>
     <tbody>
         {% for e in exports %}
-        <tr data-result="{{ e.result }}" data-map="{{ e.map }}" data-date="{{ e.datetime or e.date }}" data-kd="{{ e.kd }}" data-adr="{{ e.adr }}" data-kast="{{ e.kast }}" data-rating="{{ e.rating }}" data-score="{{ e.score }}" data-players='{{ e.player_stats_map | tojson }}' data-target="{{ e.target_player }}">
+        <tr data-result="{{ e.result }}" data-map="{{ e.map }}" data-source="{{ e.source }}" data-date="{{ e.datetime or e.date }}" data-kd="{{ e.kd }}" data-adr="{{ e.adr }}" data-kast="{{ e.kast }}" data-rating="{{ e.rating }}" data-score="{{ e.score }}" data-players='{{ e.player_stats_map | tojson }}' data-target="{{ e.target_player }}">
             <td style="color: var(--color-neutral-500); white-space: nowrap;">{{ e.datetime or e.date }}{% if e.version.is_outdated %}
                 <abbr title="{% if e.version.needs_reanalysis %}{{ _('Veraltete Rechnung') }}: {{ e.version.unreliable|join('; ') }}{% else %}{{ _('Fehlt') }}: {{ e.version.missing|join(', ') }}{% endif %}" style="color: var(--color-{{ 'red' if e.version.needs_reanalysis else 'yellow' }}); cursor: help; margin-left: 4px;">•</abbr>
             {% endif %}</td>
-            <td style="white-space:nowrap;">{% set ms_ = mapshot(e.map, e.filename) %}{% if ms_ %}<span class="map-thumb" style="background-image:url('{{ ms_ }}')"></span>{% endif %}{{ e.map }}</td>
+            <td style="white-space:nowrap;">{% set ms_ = mapshot(e.map, e.filename) %}{% if ms_ %}<span class="map-thumb" style="background-image:url('{{ ms_ }}')"></span>{% endif %}{{ e.map }}{% if e.source == 'faceit' %} <span class="tag" style="background:#ff5500;color:#fff;font-size:10px;padding:1px 5px;" title="{{ _('FACEIT-Match – mit Sprachaufnahmen') }}">FACEIT</span>{% endif %}</td>
             <td>{{ e.score }}</td>
             <td>
                 {% if e.result == 'Sieg' %}<span class="tag tag-win">{{ _('Sieg') }}</span>
@@ -130,6 +137,8 @@
     var currentSort = { col: 'date', dir: 'desc' };
     var currentResultFilter = 'all';
     var currentMapFilter = '';
+    var sourceFilter = document.getElementById('source-filter');
+    if (sourceFilter) sourceFilter.addEventListener('change', function () { applyFilters(); });
 
     // ── Sorting ──
     table.querySelectorAll('th[data-sort]').forEach(function(th) {
@@ -217,6 +226,8 @@
         rows.forEach(function(r) {
             var matchResult = currentResultFilter === 'all' || r.dataset.result === currentResultFilter;
             var matchMap = !currentMapFilter || r.dataset.map === currentMapFilter;
+            var src = document.getElementById('source-filter');
+            if (src && src.value && r.dataset.source !== src.value) matchMap = false;
             var matchPlayer = true;
             if (selectedPlayer) {
                 var players = JSON.parse(r.dataset.players || '{}');
@@ -226,7 +237,8 @@
             r.style.display = show ? '' : 'none';
             if (show) visible++;
         });
-        if (currentResultFilter !== 'all' || currentMapFilter || selectedPlayer) {
+        var srcSel = document.getElementById('source-filter');
+        if (currentResultFilter !== 'all' || currentMapFilter || selectedPlayer || (srcSel && srcSel.value)) {
             filteredCount.style.display = '';
             filteredCount.textContent = visible + ' {{ _("von") }} ' + rows.length + ' {{ _("angezeigt") }}';
         } else {
