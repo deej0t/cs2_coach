@@ -1,0 +1,42 @@
+{# Team-Comms im 3D-Replay (round_voice.py): der Ton folgt km.tick - Pause, Springen, Tempo.
+   Nur bei Demos mit Voice (match.source != valve). Erwartet #rt-voice-box/#rt-voice/#rt-voice-state, #km-speed. #}
+{% if (match or {}).get('source', 'valve') != 'valve' %}
+<script>
+(function () {
+    var box = document.getElementById('rt-voice-box'), cb = document.getElementById('rt-voice'),
+        st = document.getElementById('rt-voice-state');
+    if (!box) return;
+    box.style.display = 'flex';
+    var audio = new Audio(), url = null, start = 0, ready = false, seq = 0;
+    function load(u) {
+        url = u; ready = false; audio.pause();
+        var s = ++seq; st.textContent = '…';
+        fetch(u.split('?')[0].replace('/api/replay3d/', '/api/replay3d-voice/')).then(function (r) {
+            if (!r.ok) return r.json().then(function (j) { throw new Error(j.error || r.status); });
+            start = parseInt(r.headers.get('X-Start-Tick') || '0', 10);
+            return r.blob();
+        }).then(function (b) {
+            if (s !== seq) return;
+            if (audio.src) URL.revokeObjectURL(audio.src);
+            audio.src = URL.createObjectURL(b); ready = true; st.textContent = '';
+        }).catch(function (e) { if (s === seq) st.textContent = '(' + e.message + ')'; });
+    }
+    setInterval(function () {
+        var km = window.km;
+        if (!km || !km.url) return;
+        if (km.url !== url) load(km.url);
+        if (!ready) return;
+        var want = (km.tick - start) / 64;
+        if (!cb.checked || !km.playing || want < 0 || (audio.duration && want > audio.duration)) {
+            if (!audio.paused) audio.pause();
+            return;
+        }
+        var sp = parseFloat(document.getElementById('km-speed').value) || 1;
+        if (audio.playbackRate !== sp) audio.playbackRate = sp;
+        if (Math.abs(audio.currentTime - want) > 0.25 * Math.max(sp, 1)) audio.currentTime = want;
+        if (audio.paused) audio.play().then(function () { st.textContent = ''; })
+            .catch(function () { st.textContent = '({{ _("einmal klicken für Ton") }})'; });
+    }, 100);
+})();
+</script>
+{% endif %}

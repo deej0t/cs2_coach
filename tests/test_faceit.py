@@ -39,3 +39,53 @@ def test_voice_summary_share_rank_rounds():
     assert v["team_rank"] == 2 and v["speakers"] == 3
     assert v["own_by_round"] == [2, 1]
     assert summarize([], teams, "me", [200]) == {}
+
+
+def test_voice_route_never_5xx():
+    from cs2_coach.web.app import create_app
+    app = create_app()
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+    c = app.test_client()
+    assert c.get("/api/replay3d-voice/gibtsnicht_coach.json/1").status_code == 404
+    assert c.get("/api/replay3d-voice/..%2Fconfig.yaml/1").status_code == 404
+
+
+def test_round_voice_only_own_team_and_cached(tmp_path, monkeypatch):
+    import json
+
+    import numpy as np
+    import pandas as pd
+    from cs2_coach import demo_cache, round_voice, voice_audio
+
+    edir = tmp_path / "vault" / "CS2-Coach" / "exports"
+    edir.mkdir(parents=True)
+    (tmp_path / "demos").mkdir()
+    (tmp_path / "demos" / "f.dem").write_bytes(b"")
+    for name, source in (("f_coach.json", "faceit"), ("v_coach.json", "valve")):
+        (edir / name).write_text(json.dumps({"match": {"demo_file": "f.dem", "source": source}}), encoding="utf-8")
+    cfg = {"obsidian_vault_path": str(tmp_path / "vault"), "demo_folder": str(tmp_path / "demos"), "steam_id": "1"}
+
+    class Fake:
+        match_start_tick = 100
+
+        def parse_event(self, name):
+            return pd.DataFrame({"tick": [1000, 2000]})
+
+        def parse_player_info(self):
+            return pd.DataFrame({"steamid": [1, 2, 3], "team_number": [2, 2, 3]})
+
+        def parse_voice(self):
+            return []
+
+    seen = {}
+    monkeypatch.setattr(demo_cache, "cached_parser", lambda demo: Fake())
+    monkeypatch.setattr(voice_audio, "render", lambda packets, sids, t0, t1: (seen.update(sids=sids, t=(t0, t1)), np.ones(10, np.int16))[1])
+    monkeypatch.setattr(voice_audio, "to_ogg", lambda pcm: b"OggS")
+
+    assert round_voice.build(cfg, "v_coach.json", 1)[0] is None          # Valve: keine Voice
+    assert round_voice.build(cfg, "f_coach.json", 3)[2] == "Runde nicht gefunden"
+    cfgp = tmp_path / "config.yaml"
+    assert round_voice.cached(cfg, cfgp, "f_coach.json", 2) == (b"OggS", 1000, "")
+    assert seen["sids"] == ["1", "2"] and seen["t"] == (1000, 2000 + 4 * 64)   # Gegner (3) bleibt stumm
+    monkeypatch.setattr(voice_audio, "render", lambda *a: 1 / 0)               # zweiter Abruf aus dem Cache
+    assert round_voice.cached(cfg, cfgp, "f_coach.json", 2) == (b"OggS", 1000, "")

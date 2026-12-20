@@ -8,3 +8,4 @@ pycryptodomex>=3.19.0
 qrcode>=7.4
 pillow>=10.0
 zstandard>=0.22  # FACEIT .dem.zst (Python < 3.14)
+av>=12.0  # Opus-Voice aus FACEIT-Demos dekodieren/kodieren (voice_audio.py)

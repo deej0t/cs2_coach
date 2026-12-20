@@ -188,4 +188,15 @@ def create_blueprint(load_config, config_path) -> Blueprint:
         resp.headers["Content-Encoding"] = "gzip"
         return resp
 
+    @bp.route("/api/replay3d-voice/<path:filename>/<int:round_num>")
+    def voice(filename, round_num):
+        """Team-Comms der Runde (round_voice.py, nur Demos mit Voice)."""
+        from .. import round_voice
+        blob, t0, err = round_voice.cached(load_config(), Path(config_path()), filename, round_num)
+        if blob is None:
+            return jsonify({"error": err}), 404
+        resp = Response(blob, mimetype="audio/ogg")
+        resp.headers["X-Start-Tick"] = str(t0)
+        return resp
+
     return bp
