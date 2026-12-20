@@ -615,7 +615,8 @@ def parse_demo(demo_path: str, player_name: str = "", steam_id: str = "") -> Mat
             entry["buy"] = buy
 
     # Valve-MM nimmt keine Voice auf - den Durchlauf dort sparen
-    voice = {} if source == "valve" else voice_from_parser(parser, team_by_player, target_steam_id, round_ticks)
+    voice = {} if source == "valve" else voice_from_parser(parser, team_by_player, target_steam_id, round_ticks,
+                                                                freeze_ticks, kills_df)
 
     return MatchResult(
         map_name=_clean_map_name(map_name),

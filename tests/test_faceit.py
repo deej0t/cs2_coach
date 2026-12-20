@@ -89,3 +89,24 @@ def test_round_voice_only_own_team_and_cached(tmp_path, monkeypatch):
     assert seen["sids"] == ["1", "2"] and seen["t"] == (1000, 2000 + 4 * 64)   # Gegner (3) bleibt stumm
     monkeypatch.setattr(voice_audio, "render", lambda *a: 1 / 0)               # zweiter Abruf aus dem Cache
     assert round_voice.cached(cfg, cfgp, "f_coach.json", 2) == (b"OggS", 1000, "")
+
+
+def test_clutch_talk_counts_dead_mates_in_1vx():
+    from cs2_coach.voice import clutch_talk, clutch_windows
+    team = {"me": "2", "a": "2", "b": "2", "x": "3", "y": "3"}
+    deaths = [(150, "a"), (160, "b"), (250, "y"), (260, "me"), (270, "b")]
+    w = clutch_windows(deaths, team, [100, 210], [200, 300])
+    assert w == [("2", "me", 160, 200), ("3", "x", 250, 300), ("2", "a", 270, 300)]
+    pk = [{"tick": 170, "steamid": "a"}] * 50 + [{"tick": 280, "steamid": "me"}] * 150
+    assert clutch_talk(pk, team, "me", w) == {"mates_clutches": 1, "own_talked_in": 1, "own_talk_seconds": 1.5,
+                                              "own_clutches": 1, "mates_talk_seconds": 0.5}
+
+
+def test_voice_section_only_with_recorded_voice():
+    from types import SimpleNamespace
+    from cs2_coach.coach import _voice_section
+    clutch = {"mates_clutches": 9, "own_talked_in": 0, "own_talk_seconds": 0.0, "own_clutches": 3, "mates_talk_seconds": 0.0}
+    assert _voice_section(SimpleNamespace(voice={"team_total": 100, "clutch": clutch})) == ""   # 1 s: Aufnahme aus
+    out = _voice_section(SimpleNamespace(voice={"team_total": 9000, "own_seconds": 25.0, "own_share": 0.28,
+                                               "team_rank": 2, "clutch": dict(clutch, own_talked_in=2, own_talk_seconds=3.9)}))
+    assert "28 % deines Teams" in out and "In 2 von 9 Clutches" in out

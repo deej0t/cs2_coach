@@ -52,7 +52,7 @@ SCHEMA_FEATURES = {
     5: "Fadenkreuz beim ersten Sehen, Startseite aller Spieler, Callouts der Duelle",
     6: "Kaufart und Todeszeitpunkt je Runde (fruehe Granate im Full Buy)",
     7: "Counter-Strafing getrennt: Gewehre auf sichtbare Gegner (wie Leetify) und Pistolen",
-    8: "Herkunft (FACEIT/Valve) und Sprachanteil je Spieler (nur FACEIT-Demos haben Voice)",
+    8: "Herkunft (FACEIT/Valve), Sprachanteil je Spieler und Clutch-Disziplin (nur FACEIT-Demos haben Voice)",
 }
 
 #: Was die jeweilige Metrik-Version korrigiert hat. Fehlt sie, sind die

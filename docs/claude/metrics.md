@@ -32,3 +32,4 @@ Each of these was wrong once and was fixed against measured demo data. Do not re
 - `PlayerStats.team` stores the starting side as "T" or "CT" (resolved by `_assign_starting_sides`)
 - Side derivation compares attacker and victim *within the same event* and is therefore swap-invariant — do not "fix" it for players without a kill in half 1.
 - Radar conversion happens server-side via `maps.game_to_radar()`. Never duplicate that transform in JavaScript.
+- **Clutch discipline** (`voice.clutch_windows`/`clutch_talk`, schema 8): first moment per round a team has exactly one alive vs >= 1 enemy, until round end; counts seconds dead teammates talk. Teams by `PlayerStats.team` (starting side "T"/"CT" - constant per player, swap-proof). Matches parser clutch attempts within +-1 (2026-12-20, 6 FACEIT demos). Report section hidden below 30 s team voice (recording off).

@@ -21,6 +21,7 @@ def generate_report(result: MatchResult) -> str:
         _utility_section(s),
         _flash_section(s),
         _clutch_section(s),
+        _voice_section(result),
         _multikill_section(s),
         _side_split(s),
         _engagement_distance(s),
@@ -33,6 +34,31 @@ def generate_report(result: MatchResult) -> str:
         _overall_verdict(result),
     ]
     return "\n".join(s for s in sections if s)
+
+
+def _voice_section(r: MatchResult) -> str:
+    """Comms aus den Sprachaufnahmen (voice.py) - nur Demos mit Voice (FACEIT)."""
+    from .voice import PACKET_SECONDS
+    v = r.voice or {}
+    # Unter 30 s Team-Voice war die Aufnahme aus (FACEIT Mirage 16.12.: fast nichts) -
+    # sonst lobte der Report "still im Clutch", obwohl nur nichts aufgezeichnet wurde
+    if (v.get("team_total") or 0) * PACKET_SECONDS < 30:
+        return ""
+    lines = [f"### Comms: {v.get('own_seconds', 0)} s gesprochen, "
+             f"{round((v.get('own_share') or 0) * 100)} % deines Teams (Platz {v.get('team_rank', '-')} von 5)"]
+    c = v.get("clutch") or {}
+    if c.get("mates_clutches"):
+        n, k = c["mates_clutches"], c.get("own_talked_in", 0)
+        if k:
+            lines.append(
+                f"Clutch-Disziplin: In {k} von {n} Clutches deiner Mates hast du reingeredet "
+                f"({c.get('own_talk_seconds', 0)} s). Steht einer allein, braucht er den Sound: "
+                "eine kurze Info (Position, HP), dann still.")
+        else:
+            lines.append(f"Clutch-Disziplin: In {n} Clutches deiner Mates warst du still – genau so.")
+    if c.get("own_clutches"):
+        lines.append(f"In deinen {c['own_clutches']} Clutches redeten tote Mates {c.get('mates_talk_seconds', 0)} s.")
+    return "\n".join(lines) + "\n"
 
 
 def _header(r: MatchResult) -> str:
