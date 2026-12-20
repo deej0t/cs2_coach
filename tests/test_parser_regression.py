@@ -43,6 +43,12 @@ def test_fixture_ist_das_erwartete_match(result):
     assert result.source == "valve" and result.voice == {}   # Schema 8: Valve-MM ohne Voice
 
 
+def test_opening_duels_zaehlen_killer_und_opfer(result, player):
+    """Metrics 2: vorher bekam das Opfer des ersten Kills nie seinen Opening Death (6/0)."""
+    assert (player.opening_kills, player.opening_deaths) == (6, 4)
+    assert sum(p.opening_kills for p in result.all_players) == 15
+
+
 # ── Der Gesamtstand ──────────────────────────────────────────────────
 
 def test_kennzahlen_unveraendert(player, result):
@@ -55,7 +61,7 @@ def test_kennzahlen_unveraendert(player, result):
     assert player.kast_pct == pytest.approx(66.667, abs=0.05)
     assert player.headshot_pct == pytest.approx(40.0, abs=0.05)
     assert player.survival_rate == pytest.approx(33.333, abs=0.05)
-    assert result.rating == pytest.approx(0.95, abs=0.005)
+    assert result.rating == pytest.approx(0.75, abs=0.005)   # Metrics 2: Opening Deaths (vorher 0.95)
 
 
 # ── Die einzelnen Korrekturen, je mit ihrem Fehlerbild ───────────────

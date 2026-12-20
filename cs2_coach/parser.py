@@ -505,8 +505,10 @@ def parse_demo(demo_path: str, player_name: str = "", steam_id: str = "") -> Mat
         _process_damage(hurt_df, round_ticks, player_lookup)
 
     # 3) Counter-Strafing + Spray + Distance (bullet_damage)
-    if bullet_df is not None:
+    if bullet_df is not None and len(bullet_df):
         _process_bullet_damage(bullet_df, player_lookup)
+    elif hurt_df is not None:
+        _count_hits_from_hurt(hurt_df, player_lookup)   # FACEIT: kein bullet_damage
     _process_counter_strafe(parser, player_lookup)
 
     # 4) Utility-Usage
@@ -794,6 +796,11 @@ def _process_kills(kills_df, round_ticks, player_lookup, round_first_kill):
         attacker_air = bool(kill.get("attackerinair", False))
 
         round_num = _tick_to_round(tick, round_ticks)
+        # Erster Tod der Runde: Killer UND Opfer zaehlen. Vorher markierte der
+        # Killer die Runde zuerst, das Opfer bekam nie seinen Opening Death
+        # (180 Valve-Exporte: 3695 Opening Kills, 124 Opening Deaths).
+        opening = round_num not in round_first_kill
+        round_first_kill[round_num] = True
 
         if attacker_id in player_lookup:
             stats = player_lookup[attacker_id]
@@ -818,15 +825,12 @@ def _process_kills(kills_df, round_ticks, player_lookup, round_first_kill):
             if attacker_air:
                 stats.kills_airborne += 1
 
-            # Opening Duels
-            if round_num not in round_first_kill:
-                round_first_kill[round_num] = True
+            if opening and attacker_id != victim_id:
                 stats.opening_kills += 1
 
         if victim_id in player_lookup:
             player_lookup[victim_id].deaths += 1
-            if round_num not in round_first_kill:
-                round_first_kill[round_num] = True
+            if opening:
                 player_lookup[victim_id].opening_deaths += 1
 
     # Assists
@@ -916,6 +920,22 @@ def _process_counter_strafe(parser: DemoParser, player_lookup: dict[str, PlayerS
         if team is not None and any(t != team and sid in seen for s_, t, seen in rows if s_ != sid):
             stats.cs_rifle_seen_shots += 1
             stats.cs_rifle_seen_standing += ok
+
+
+def _count_hits_from_hurt(hurt_df, player_lookup):
+    """Treffer fuer die Accuracy, wenn die Demo kein ``bullet_damage`` hat (FACEIT).
+
+    Gemessen 2026-12-20 an zwei Valve-Demos: Schusswaffen-Treffer aus
+    ``player_hurt`` (ohne Eigenschaden) = ``bullet_damage``-Treffer, 411/411 und
+    464/464, je Spieler exakt 1,00. Inaccuracy, Spray und Distanz bleiben leer.
+    """
+    pat = "|".join(_NON_GUN_WEAPONS + ("inferno", "world", "c4"))   # Feuer/Bombe nur in player_hurt
+    df = hurt_df[hurt_df["attacker_steamid"].astype(str) != hurt_df["user_steamid"].astype(str)]
+    if "weapon" in df.columns:
+        df = df[~df["weapon"].astype(str).str.contains(pat, case=False, na=False)]
+    for sid, n in df["attacker_steamid"].astype(str).value_counts().items():
+        if sid in player_lookup:
+            player_lookup[sid].total_shots_hit += int(n)
 
 
 def _process_bullet_damage(bullet_df, player_lookup):

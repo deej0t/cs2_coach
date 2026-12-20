@@ -38,7 +38,7 @@ from __future__ import annotations
 # ── Aktueller Stand ──────────────────────────────────────────────────
 
 SCHEMA_VERSION = 8
-METRICS_VERSION = 1
+METRICS_VERSION = 2
 
 
 # ── Historie, fuer die Anzeige ───────────────────────────────────────
@@ -63,6 +63,10 @@ METRICS_FIXES = {
         "Accuracy ohne Granaten und Messer im Nenner, "
         "Counter-Strafing ueber alle Schuesse statt nur ueber Treffer, "
         "Crosshair Placement ueber den Median statt das Mittel"
+    ),
+    2: (
+        "Opening Deaths gezaehlt (vorher fast immer 0, damit auch Rating zu hoch); "
+        "FACEIT: Aufwaermen und Vorrunde nicht mehr mitgezaehlt, doppelte Verlaengerung mit richtigen Seiten"
     ),
 }
 
@@ -112,6 +116,8 @@ def _detect_metrics_version(data: dict) -> int:
     Kills gibt es keinen Crosshair-Block. Das ist hier unkritisch, weil
     solche Exporte auch keine der betroffenen Kennzahlen sinnvoll tragen.
     """
+    if "source" in (data.get("match") or {}):   # Schema 8 kam mit Metrics 2
+        return 2
     return 1 if "median_degrees" in _crosshair(data) else 0
 
 

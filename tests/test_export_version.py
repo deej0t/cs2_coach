@@ -96,8 +96,8 @@ def test_aktueller_export_ist_nicht_veraltet():
 
 def test_fehlende_felder_sind_kein_richtigkeitsproblem():
     """Schema 1: Utility-Karte, Ticks, Granatenschaden und erstes Sehen fehlen,
-    die Zahlen stimmen aber."""
-    st = export_status(make())
+    die Zahlen stimmen aber (aktuelle Metrik-Version)."""
+    st = export_status(make(metrics_version=METRICS_VERSION))
     assert st["is_outdated"] is True
     assert st["needs_reanalysis"] is False
     assert len(st["missing"]) == 7
