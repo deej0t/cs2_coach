@@ -40,6 +40,7 @@ def test_fixture_ist_das_erwartete_match(result):
     assert result.total_rounds == 15
     assert result.match_date == "2026-08-17"
     assert result.player_stats.name == "deej0t"
+    assert result.source == "valve" and result.voice == {}   # Schema 8: Valve-MM ohne Voice
 
 
 # ── Der Gesamtstand ──────────────────────────────────────────────────

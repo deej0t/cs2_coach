@@ -31,7 +31,7 @@
                         <div class="drop-zone-icon"><i data-lucide="upload-cloud" style="width:32px;height:32px;"></i></div>
                         <div class="drop-zone-text"><strong>{{ _('Klicken') }}</strong> {{ _('oder Demo hierher ziehen') }}</div>
                         <div class="drop-zone-hint">{{ _('.dem Dateien bis 500 MB') }}</div>
-                        <input type="file" name="demo" accept=".dem" required id="upload-demo-file" style="display:none;">
+                        <input type="file" name="demo" accept=".dem,.zst" required id="upload-demo-file" style="display:none;">
                     </div>
                     <div class="field" id="upload-player-select" style="display:none;">
                         <label>{{ _('Spieler auswaehlen') }}</label>
@@ -90,7 +90,7 @@
                 <div class="drop-zone-icon"><i data-lucide="upload-cloud" style="width:32px;height:32px;"></i></div>
                 <div class="drop-zone-text"><strong>{{ _('Klicken') }}</strong> {{ _('oder Demo hierher ziehen') }}</div>
                 <div class="drop-zone-hint">{{ _('.dem Dateien bis 500 MB') }}</div>
-                <input type="file" name="demo" accept=".dem" required id="upload-demo-file" style="display:none;">
+                <input type="file" name="demo" accept=".dem,.zst" required id="upload-demo-file" style="display:none;">
             </div>
             <div class="field" id="upload-player-select" style="display:none;">
                 <label>{{ _('Spieler auswaehlen') }}</label>
@@ -151,14 +151,14 @@
         dropZone.addEventListener('drop', function(e) {
             e.preventDefault(); this.classList.remove('drag-over');
             var files = e.dataTransfer.files;
-            if (files.length && files[0].name.toLowerCase().endsWith('.dem')) {
+            if (files.length && /\.dem(\.zst)?$/.test(files[0].name.toLowerCase())) {
                 fileInput.files = files; fileInput.dispatchEvent(new Event('change'));
             } else { window._notyf.error('{{ _("Nur .dem Dateien erlaubt") }}'); }
         });
 
         fileInput.addEventListener('change', function() {
             var file = this.files[0]; if (!file) return;
-            if (!file.name.toLowerCase().endsWith('.dem')) { window._notyf.error('{{ _("Nur .dem Dateien erlaubt") }}'); this.value = ''; return; }
+            if (!/\.dem(\.zst)?$/.test(file.name.toLowerCase())) { window._notyf.error('{{ _("Nur .dem Dateien erlaubt") }}'); this.value = ''; return; }
             if (file.size > MAX_SIZE) { window._notyf.error('{{ _("Datei zu gross (max 500 MB)") }}'); this.value = ''; return; }
             var sizeMB = (file.size / 1024 / 1024).toFixed(1);
             dropZone.classList.add('has-file');

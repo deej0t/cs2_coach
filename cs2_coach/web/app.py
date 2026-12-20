@@ -18,6 +18,7 @@ from werkzeug.utils import secure_filename
 from demoparser2 import DemoParser
 
 from ..parser import parse_demo, MatchResult
+from ..demo_unpack import unpack, unpack_folder
 from ..coach import generate_report
 from ..report_ai import load as _report_ai_load
 from ..obsidian import export_match, export_sort_key, is_own_player
@@ -407,8 +408,8 @@ def create_app() -> Flask:
             flash("Keine Demo-Datei ausgewählt.", "error")
             return redirect(url_for("index"))
 
-        if not file.filename.lower().endswith(".dem"):
-            flash("Nur .dem-Dateien werden unterstützt.", "error")
+        if not file.filename.lower().endswith((".dem", ".dem.zst")):
+            flash("Nur .dem- und .dem.zst-Dateien werden unterstützt.", "error")
             return redirect(url_for("index"))
 
         filename = secure_filename(file.filename)
@@ -416,6 +417,8 @@ def create_app() -> Flask:
         file.save(filepath)
 
         try:
+            if filepath.lower().endswith(".zst"):     # FACEIT (demo_unpack.py)
+                filepath = str(unpack(filepath))
             result = parse_demo(filepath, player_name, steam_id)
             report = generate_report(result)
 
@@ -549,6 +552,8 @@ def create_app() -> Flask:
             filename = secure_filename(file.filename)
             filepath = os.path.join(app.config["UPLOAD_FOLDER"], filename)
             file.save(filepath)
+            if filepath.lower().endswith(".zst"):
+                filepath = str(unpack(filepath))
             cleanup = True
         else:
             return jsonify({"error": "Keine Demo angegeben"}), 400
@@ -1025,6 +1030,7 @@ def create_app() -> Flask:
         folder_path = Path(demo_folder)
         if not folder_path.is_dir():
             return jsonify({"error": "Ordner nicht gefunden"}), 400
+        unpack_folder(folder_path)   # FACEIT .dem.zst
 
         analyzed_files = _get_analyzed_filenames(cfg)
         demos = sorted(folder_path.glob("*.dem"), key=lambda p: p.name, reverse=True)

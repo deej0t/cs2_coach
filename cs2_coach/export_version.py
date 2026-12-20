@@ -37,7 +37,7 @@ from __future__ import annotations
 
 # ── Aktueller Stand ──────────────────────────────────────────────────
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 METRICS_VERSION = 1
 
 
@@ -52,6 +52,7 @@ SCHEMA_FEATURES = {
     5: "Fadenkreuz beim ersten Sehen, Startseite aller Spieler, Callouts der Duelle",
     6: "Kaufart und Todeszeitpunkt je Runde (fruehe Granate im Full Buy)",
     7: "Counter-Strafing getrennt: Gewehre auf sichtbare Gegner (wie Leetify) und Pistolen",
+    8: "Herkunft (FACEIT/Valve) und Sprachanteil je Spieler (nur FACEIT-Demos haben Voice)",
 }
 
 #: Was die jeweilige Metrik-Version korrigiert hat. Fehlt sie, sind die
@@ -78,6 +79,8 @@ def _detect_schema_version(data: dict) -> int:
     Geprueft wird jeweils das Feld, das die Version eingefuehrt hat,
     von neu nach alt.
     """
+    if "source" in (data.get("match") or {}):
+        return 8
     if isinstance((data.get("player") or {}).get("counter_strafe_split"), dict):
         return 7
     if any("buy" in r for r in data.get("round_timeline") or []):

@@ -359,6 +359,8 @@ def batch(ctx, demo_dir, player, steamid, only_outdated, only=()):
     subfolder = cfg.get("coach_subfolder", "CS2-Coach")
 
     demo_path = Path(demo_dir)
+    from .demo_unpack import unpack_folder
+    unpack_folder(demo_path, log=lambda m: console.print(f"  {m}"))   # FACEIT .dem.zst
     dem_files = sorted(demo_path.glob("*.dem"))
     if only:
         dem_files = [d for d in dem_files if d.name in set(only)]

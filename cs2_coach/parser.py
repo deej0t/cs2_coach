@@ -11,6 +11,7 @@ from pathlib import Path
 
 from demoparser2 import DemoParser
 from .match_window import windowed
+from .voice import from_parser as voice_from_parser
 
 
 @dataclass
@@ -319,6 +320,8 @@ class MatchResult:
     demo_path: str = ""
     match_date: str = ""  # YYYY-MM-DD from .dem.info timestamp
     match_datetime: str = ""  # YYYY-MM-DD HH:MM
+    source: str = "valve"  # "faceit" / "valve" / "other" (server_name im Header, Schema 8)
+    voice: dict = field(default_factory=dict)  # Sprachanteil (voice.py), nur ausserhalb Valve-MM
 
     @property
     def result_str(self) -> str:
@@ -455,6 +458,7 @@ def parse_demo(demo_path: str, player_name: str = "", steam_id: str = "") -> Mat
     parser = windowed(DemoParser(str(path)))
     header = parser.parse_header()
     map_name = header.get("map_name", "unknown")
+    source = demo_source(header.get("server_name", ""))
 
     # Spieler-Info
     player_info = parser.parse_player_info()
@@ -608,6 +612,9 @@ def parse_demo(demo_path: str, player_name: str = "", steam_id: str = "") -> Mat
         if buy:
             entry["buy"] = buy
 
+    # Valve-MM nimmt keine Voice auf - den Durchlauf dort sparen
+    voice = {} if source == "valve" else voice_from_parser(parser, team_by_player, target_steam_id, round_ticks)
+
     return MatchResult(
         map_name=_clean_map_name(map_name),
         score_team1=score_t1,
@@ -622,7 +629,19 @@ def parse_demo(demo_path: str, player_name: str = "", steam_id: str = "") -> Mat
         demo_path=demo_path,
         match_date=match_date,
         match_datetime=match_datetime,
+        source=source,
+        voice=voice,
     )
+
+
+def demo_source(server_name: str) -> str:
+    """Herkunft aus dem Servernamen: "FACEIT.com ..." bzw. "Valve Counter-Strike 2 ..."."""
+    s = (server_name or "").lower()
+    if "faceit" in s:
+        return "faceit"
+    if s.startswith("valve") or not s:
+        return "valve"
+    return "other"
 
 
 # -- Starting Side Detection --
