@@ -110,7 +110,7 @@ def choose_focus(worse: list, m: dict | None):
 
 
 def facts(data: dict, history: list[dict], goals: list[str], mission_state: dict | None = None,
-          moments: list[dict] | None = None) -> str:
+          moments: list[dict] | None = None, calls: list[dict] | None = None) -> str:
     """Faktenblock fuer die KI. history = Exporte VOR diesem Match, aelteste zuerst.
 
     ``moments``: die teuersten eigenen Tode (costly_moments.for_match).
@@ -149,6 +149,7 @@ def facts(data: dict, history: list[dict], goals: list[str], mission_state: dict
     if moments:
         from .costly_moments import facts_line
         lines.append(facts_line(moments))
+    lines += _comms_lines(data.get("voice") or {}, calls)
     # Fokus legt der Coach fest, nicht die KI: verfehlte Mission, sonst groesster Rueckschritt,
     # sonst das erste Trainingsziel
     focus = choose_focus(worse, mission_state)
@@ -159,6 +160,27 @@ def facts(data: dict, history: list[dict], goals: list[str], mission_state: dict
     if goals:
         lines.append("Trainingsziele (belegt aus seinen Matches): " + "; ".join(goals) + ".")
     return "\n".join(lines)
+
+
+MAX_CALLS = 40
+
+
+def _comms_lines(voice: dict, calls: list[dict] | None) -> list[str]:
+    """Comms aus der Sprachaufnahme (voice.py) und die eigenen Calls (voice_transcript.py)."""
+    from .voice import PACKET_SECONDS
+    if (voice.get("team_total") or 0) * PACKET_SECONDS < 30:     # Aufnahme aus
+        return []
+    out = [f"Comms: {voice.get('own_seconds', 0)} s gesprochen, "
+           f"{round((voice.get('own_share') or 0) * 100)} % der Team-Sprechzeit."]
+    c = voice.get("clutch") or {}
+    if c.get("mates_clutches"):
+        out.append(f"Clutch-Disziplin: in {c.get('own_talked_in', 0)} von {c['mates_clutches']} Clutches "
+                   f"seiner Mates mehr als 1 s geredet ({c.get('own_talk_seconds', 0)} s).")
+    if calls:
+        out.append("Seine Calls (automatisch abgeschrieben, Hoerfehler moeglich; bewerte kurz Info-Gehalt "
+                   "wie Position/Anzahl/HP und Timing, keine Zitate von Beleidigungen):")
+        out += [f"  R{c['round']}: {c['text']}" for c in calls[:MAX_CALLS]]
+    return out
 
 
 def instruction(previous: list[str]) -> str:
@@ -264,6 +286,7 @@ def generate_pending(cfg: dict, config_path: Path, log=print, limit: int = PER_S
                      notify: bool = True) -> int:
     """KI-Nachbesprechung fuer die neuesten Matches ohne eine. Gibt die Zahl der neuen zurueck."""
     from .briefing import ask_ai
+    from .voice_transcript import load as load_calls
     from .findings import training_priorities
     from .training import _early_goal
     ask = ask or ask_ai
@@ -304,7 +327,10 @@ def generate_pending(cfg: dict, config_path: Path, log=print, limit: int = PER_S
         history = [datas[g.name] for g in files[:idx] if g.name in datas]
         state = mission(datas[f.name], goal)
         moments = for_match(datas[f.name], own) if own and for_match else []
-        text = ask(cfg, facts(datas[f.name], history, goals, state, moments), log=log, system=SYSTEM,
+        mt = datas[f.name].get("match") or {}
+        sid = str(cfg.get("steam_id") or "")
+        calls = load_calls(config_path, mt["demo_file"], sid) if sid and mt.get("demo_file") else None
+        text = ask(cfg, facts(datas[f.name], history, goals, state, moments, calls), log=log, system=SYSTEM,
                    instruction=instruction(previous), max_len=MAX_LEN)
         if not text:
             continue

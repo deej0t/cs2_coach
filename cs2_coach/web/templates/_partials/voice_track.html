@@ -7,10 +7,15 @@
     var box = document.getElementById('rt-voice-box'), cb = document.getElementById('rt-voice'),
         st = document.getElementById('rt-voice-state');
     if (!box) return;
-    var audio = new Audio(), url = null, start = 0, ready = false, seq = 0;
+    var audio = new Audio(), url = null, start = 0, ready = false, seq = 0, calls = [];
+    var cap = document.createElement('span');          // Untertitel: dein Call (voice_transcript.py)
+    cap.style.cssText = 'font-style:italic;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+    box.appendChild(cap);
     function load(u) {
         url = u; ready = false; audio.pause();
-        var s = ++seq; st.textContent = '…';
+        var s = ++seq; st.textContent = '…'; calls = []; cap.textContent = '';
+        fetch(u.replace('/api/replay3d-voice/', '/api/replay3d-calls/')).then(function (r) { return r.ok ? r.json() : []; })
+            .then(function (j) { if (s === seq) calls = j || []; }).catch(function () {});
         fetch(u).then(function (r) {
             if (!r.ok) return r.json().then(function (j) { var e = new Error(j.error || r.status); e.voice = j.voice; throw e; });
             start = parseInt(r.headers.get('X-Start-Tick') || '0', 10);
@@ -29,6 +34,8 @@
         var km = window.km;
         if (!km || !km.voiceUrl) return;
         if (km.voiceUrl !== url) load(km.voiceUrl);
+        var now = calls.filter(function (c) { return km.tick >= c.tick && km.tick <= c.tick + ((c.dur || 1) + 1) * 64; })[0];
+        cap.textContent = now && cb.checked ? '🗨 „' + now.text + '“' : '';
         if (!ready) return;
         var want = (km.tick - start) / 64;
         if (!cb.checked || !km.playing || km.hold > 0 || want < 0 || (audio.duration && want > audio.duration)) {

@@ -199,4 +199,17 @@ def create_blueprint(load_config, config_path) -> Blueprint:
         resp.headers["X-Start-Tick"] = str(t0)
         return resp
 
+    @bp.route("/api/replay3d-calls/<path:filename>/<int:round_num>")
+    def calls(filename, round_num):
+        """Deine abgeschriebenen Calls der Runde (voice_transcript.py) - Untertitel im Player."""
+        from .. import voice_transcript
+        cfg = load_config()
+        edir = _export_dir(cfg)
+        data = _load(edir, filename) if edir else None
+        if data is None:
+            return jsonify([]), 404
+        demo = (data.get("match") or {}).get("demo_file") or ""
+        got = voice_transcript.load(Path(config_path()), demo, _me(cfg, data)) or [] if demo else []
+        return jsonify([c for c in got if c.get("round") == round_num])
+
     return bp

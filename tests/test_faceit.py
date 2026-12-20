@@ -110,3 +110,28 @@ def test_voice_section_only_with_recorded_voice():
     out = _voice_section(SimpleNamespace(voice={"team_total": 9000, "own_seconds": 25.0, "own_share": 0.28,
                                                "team_rank": 2, "clutch": dict(clutch, own_talked_in=2, own_talk_seconds=3.9)}))
     assert "28 % deines Teams" in out and "In 2 von 9 Clutches" in out
+
+
+def test_calls_route_never_5xx():
+    from cs2_coach.web.app import create_app
+    app = create_app()
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+    c = app.test_client()
+    assert c.get("/api/replay3d-calls/gibtsnicht_coach.json/1").status_code == 404
+    assert c.get("/api/replay3d-calls/..%2Fconfig.yaml/1").status_code == 404
+
+
+def test_transcript_prompt_and_report_facts(tmp_path):
+    import json
+    from cs2_coach import voice_transcript as vt
+    from cs2_coach.report_ai import _comms_lines
+    assert "banana" in vt.prompt("de_inferno") and "fall back" in vt.prompt("Inferno")
+    p = vt.path_for(tmp_path / "config.yaml", "faceit_x.dem", "1")
+    p.parent.mkdir()
+    p.write_text(json.dumps({"version": vt.VERSION, "calls": [{"round": 2, "tick": 9, "dur": 1.0, "text": "Go B"}]}))
+    calls = vt.load(tmp_path / "config.yaml", "faceit_x.dem", "1")
+    assert calls[0]["text"] == "Go B"
+    lines = _comms_lines({"team_total": 9000, "own_seconds": 69.4, "own_share": 0.35,
+                          "clutch": {"mates_clutches": 7, "own_talked_in": 2, "own_talk_seconds": 3.9}}, calls)
+    assert any("2 von 7" in x for x in lines) and lines[-1] == "  R2: Go B"
+    assert _comms_lines({"team_total": 10}, calls) == []          # Aufnahme aus
