@@ -135,3 +135,12 @@ def test_transcript_prompt_and_report_facts(tmp_path):
                           "clutch": {"mates_clutches": 7, "own_talked_in": 2, "own_talk_seconds": 3.9}}, calls)
     assert any("2 von 7" in x for x in lines) and lines[-1] == "  R2: Go B"
     assert _comms_lines({"team_total": 10}, calls) == []          # Aufnahme aus
+
+
+def test_speakers_route_never_5xx():
+    from cs2_coach.web.app import create_app
+    app = create_app()
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+    c = app.test_client()
+    r = c.get("/api/replay3d-speakers/gibtsnicht_coach.json/1")
+    assert r.status_code == 200 and r.get_json() == []

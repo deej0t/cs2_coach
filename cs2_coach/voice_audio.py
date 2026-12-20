@@ -17,7 +17,7 @@ import wave
 
 SAMPLE_RATE = 48000
 TICKRATE = 64
-_GAP_TICKS = int(0.3 * TICKRATE)
+GAP_TICKS = int(0.3 * TICKRATE)
 
 
 def _decoder():
@@ -60,7 +60,7 @@ def bursts(packets, steamid: str, start_tick: int = 0, end_tick: int | None = No
             continue
         if t < start_tick or (end_tick is not None and t > end_tick):
             continue
-        if cur is None or t - last > _GAP_TICKS:
+        if cur is None or t - last > GAP_TICKS:
             cur = [t, []]
             result.append(cur)
         cur[1].append(pcm)

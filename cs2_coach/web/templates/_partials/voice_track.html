@@ -2,12 +2,19 @@
    Pause, Springen, Tempo, Standbild (km.hold). Der Player setzt km.voiceUrl je Runde; der
    Schalter erscheint erst, wenn die Demo Voice hat (Valve-MM: nie).
    Erwartet #rt-voice-box/#rt-voice/#rt-voice-state und #km-speed. #}
+<style>
+.rt-pl.talk { box-shadow: inset 3px 0 0 #3ddc84, 0 0 0 1px rgba(61,220,132,.55); }
+.rt-pl.talk .nm::after { content: ' 🔊'; }
+</style>
 <script>
 (function () {
     var box = document.getElementById('rt-voice-box'), cb = document.getElementById('rt-voice'),
         st = document.getElementById('rt-voice-state');
     if (!box) return;
-    var audio = new Audio(), url = null, start = 0, ready = false, seq = 0, calls = [];
+    var audio = new Audio(), url = null, start = 0, ready = false, seq = 0, calls = [], spk = [];
+    var who = document.createElement('span');          // wer gerade spricht (round_voice.speakers)
+    who.style.cssText = 'color:#3ddc84;white-space:nowrap;';
+    box.appendChild(who);
     var cap = document.createElement('span');          // Untertitel: dein Call (voice_transcript.py)
     cap.style.cssText = 'font-style:italic;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
     box.appendChild(cap);
@@ -16,6 +23,9 @@
         var s = ++seq; st.textContent = '…'; calls = []; cap.textContent = '';
         fetch(u.replace('/api/replay3d-voice/', '/api/replay3d-calls/')).then(function (r) { return r.ok ? r.json() : []; })
             .then(function (j) { if (s === seq) calls = j || []; }).catch(function () {});
+        spk = []; who.textContent = '';
+        fetch(u.replace('/api/replay3d-voice/', '/api/replay3d-speakers/')).then(function (r) { return r.ok ? r.json() : []; })
+            .then(function (j) { if (s === seq) spk = j || []; }).catch(function () {});
         fetch(u).then(function (r) {
             if (!r.ok) return r.json().then(function (j) { var e = new Error(j.error || r.status); e.voice = j.voice; throw e; });
             start = parseInt(r.headers.get('X-Start-Tick') || '0', 10);
@@ -36,6 +46,14 @@
         if (km.voiceUrl !== url) load(km.voiceUrl);
         var now = calls.filter(function (c) { return km.tick >= c.tick && km.tick <= c.tick + ((c.dur || 1) + 1) * 64; })[0];
         cap.textContent = now && cb.checked ? '🗨 „' + now.text + '“' : '';
+        var talking = {};
+        if (cb.checked) spk.forEach(function (b) { if (km.tick >= b.tick && km.tick <= b.end) talking[b.sid] = b.name; });
+        var names = Object.keys(talking).map(function (k) { return talking[k]; });
+        who.textContent = names.length ? '🔊 ' + names.join(', ') : '';
+        document.querySelectorAll('.rt-pl[data-idx]').forEach(function (el) {   // Teamleisten im 3D-Replay
+            var p = km.data && km.data.players[Number(el.dataset.idx)];
+            el.classList.toggle('talk', !!(p && talking[String(p.steamid)]));
+        });
         if (!ready) return;
         var want = (km.tick - start) / 64;
         if (!cb.checked || !km.playing || km.hold > 0 || want < 0 || (audio.duration && want > audio.duration)) {

@@ -199,6 +199,12 @@ def create_blueprint(load_config, config_path) -> Blueprint:
         resp.headers["X-Start-Tick"] = str(t0)
         return resp
 
+    @bp.route("/api/replay3d-speakers/<path:filename>/<int:round_num>")
+    def speakers(filename, round_num):
+        """Wer wann spricht (round_voice.speakers) - Sprecheranzeige im Player."""
+        from .. import round_voice
+        return jsonify(round_voice.speakers(load_config(), Path(config_path()), filename, round_num))
+
     @bp.route("/api/replay3d-calls/<path:filename>/<int:round_num>")
     def calls(filename, round_num):
         """Deine abgeschriebenen Calls der Runde (voice_transcript.py) - Untertitel im Player."""
