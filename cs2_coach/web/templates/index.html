@@ -13,6 +13,7 @@
 
 {% if d.has_data %}
 {% include "_partials/dashboard_focus.html" %}
+{% include "_partials/faceit_upload.html" %}
 
 <!-- ── Analyze (collapsible) ── -->
 <div class="hr"></div>
@@ -81,6 +82,7 @@
 <!-- No data yet — show analyze forms prominently -->
 <h2>{{ _('Willkommen beim CS2 Coach') }}</h2>
 <p style="color:var(--color-neutral-500);margin-bottom:var(--space-5);">{{ _('Analysiere deine erste Demo um das Dashboard zu aktivieren.') }}</p>
+{% include "_partials/faceit_upload.html" %}
 <div class="grid-2">
     <div class="card elev-sm">
         <span class="card-kicker">Upload</span>

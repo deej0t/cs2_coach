@@ -154,3 +154,37 @@ def test_transcript_chunks_split_on_pause_and_length():
     assert out[0] == (1000, 0.4, "Go B,")
     assert out[1][0] == 1000 + 128 and out[1][2] == "one ramp"
     assert [len(t.split()) for _, _, t in out[2:]] == [7, 2]
+
+
+def test_chunked_upload_assembles_unpacks_and_keeps_date(tmp_path, monkeypatch):
+    import io
+    import os
+
+    zstd = pytest.importorskip("compression.zstd")
+    from flask import Flask
+    from cs2_coach.web import upload_page
+
+    demos = tmp_path / "demos"
+    demos.mkdir()
+    started = []
+    monkeypatch.setattr(upload_page, "start_analysis", lambda cfgp, d, name: started.append(name))
+    app = Flask(__name__)
+    app.register_blueprint(upload_page.create_blueprint(lambda: {"demo_folder": str(demos)},
+                                                        lambda: tmp_path / "config.yaml"))
+    c = app.test_client()
+    blob = zstd.compress(b"PBDEMS2\x00" + os.urandom(3000))
+    name = "1-bf5c9320-9383-43e2-bda5-228d6f42ea3b-1-1.dem.zst"
+    parts = [blob[:1000], blob[1000:2000], blob[2000:]]
+    for i, part in enumerate(parts):
+        r = c.post("/api/upload-chunk", data={"id": "abcdef123456", "name": name, "index": i, "total": 3,
+                                              "last_modified": 1_766_400_000_000,
+                                              "chunk": (io.BytesIO(part), "blob")})
+        assert r.status_code == 200, r.get_json()
+    assert r.get_json()["done"] and started == ["faceit_1-bf5c9320-9383-43e2-bda5-228d6f42ea3b-1-1.dem"]
+    dem = demos / started[0]
+    assert dem.read_bytes().startswith(b"PBDEMS2") and int(dem.stat().st_mtime) == 1_766_400_000
+    assert not (demos / name).exists() and not list((demos / ".upload").iterdir())
+    bad = c.post("/api/upload-chunk", data={"id": "abcdef123456", "name": "x.exe", "index": 0, "total": 1,
+                                            "chunk": (io.BytesIO(b"x"), "blob")})
+    assert bad.status_code == 400
+    assert c.get("/api/upload-status/" + started[0]).get_json() == {"done": False, "export": None}

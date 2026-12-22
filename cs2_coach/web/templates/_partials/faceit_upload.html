@@ -1,0 +1,57 @@
+{# FACEIT-Demos hochladen - in 50-MB-Stuecken durch Cloudflare (web/upload_page.py).
+   Die Demo bleibt im Demo-Ordner (Comms, Abschrift, 3D-Replay); Datum = Datei-Datum. #}
+<div class="card elev-sm" id="fu-card" style="margin-bottom:var(--space-4);">
+    <span class="card-kicker">FACEIT</span>
+    <h3 class="card-title">{{ _('FACEIT-Demos hochladen') }}</h3>
+    <p style="color:var(--color-neutral-500);font-size:13px;margin:0 0 var(--space-3);">
+        {{ _('Die .dem.zst direkt von FACEIT – auch mehrere auf einmal, auch von unterwegs. Der Coach entpackt, wertet aus und behält die Demo für Comms, Abschrift und 3D-Replay.') }}
+    </p>
+    <label class="btn btn-primary" style="align-self:flex-start;cursor:pointer;">
+        <input type="file" id="fu-files" accept=".zst,.dem" multiple style="display:none;"> {{ _('Dateien wählen') }}
+    </label>
+    <div id="fu-list" style="display:flex;flex-direction:column;gap:6px;margin-top:var(--space-3);font-size:13px;"></div>
+</div>
+<script>
+(function () {
+    var CHUNK = 50 * 1024 * 1024;
+    var input = document.getElementById('fu-files'), list = document.getElementById('fu-list');
+    var statusUrl = {{ url_for('upload_page.status', dem_name='XNAMEX')|tojson }};
+    var exportUrl = {{ url_for('view_export', filename='XFILEX')|tojson }};
+    function rid() { var a = new Uint8Array(12); crypto.getRandomValues(a); return Array.from(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+    function row(name) {
+        var el = document.createElement('div');
+        el.innerHTML = '<b></b> <span></span><div style="height:4px;background:var(--color-divider);border-radius:2px;margin-top:3px;"><i style="display:block;height:100%;width:0;background:var(--color-green);border-radius:2px;"></i></div>';
+        el.querySelector('b').textContent = name;
+        list.appendChild(el);
+        return { msg: function (t) { el.querySelector('span').textContent = t; }, bar: function (p) { el.querySelector('i').style.width = p + '%'; },
+                 html: function (h) { el.querySelector('span').innerHTML = h; } };
+    }
+    function poll(r, dem, tries) {
+        fetch(statusUrl.replace('XNAMEX', encodeURIComponent(dem))).then(function (x) { return x.json(); }).then(function (j) {
+            if (j.done) { r.html('— <a href="' + exportUrl.replace('XFILEX', encodeURIComponent(j.export)) + '">{{ _("fertig, zum Match") }} ›</a>'); return; }
+            if (tries > 120) { r.msg('— {{ _("Auswertung dauert ungewöhnlich lange, später in der Match-Liste nachsehen") }}'); return; }
+            setTimeout(function () { poll(r, dem, tries + 1); }, 5000);
+        }).catch(function () { setTimeout(function () { poll(r, dem, tries + 1); }, 5000); });
+    }
+    async function upload(file) {
+        var r = row(file.name), id = rid(), total = Math.max(1, Math.ceil(file.size / CHUNK));
+        for (var i = 0; i < total; i++) {
+            var fd = new FormData();
+            fd.append('id', id); fd.append('name', file.name); fd.append('index', i); fd.append('total', total);
+            fd.append('last_modified', file.lastModified || 0);
+            fd.append('chunk', file.slice(i * CHUNK, (i + 1) * CHUNK));
+            r.msg('— {{ _("lädt hoch") }} ' + Math.round(i / total * 100) + ' %');
+            var res, j;
+            try { res = await fetch({{ url_for('upload_page.chunk')|tojson }}, { method: 'POST', body: fd }); j = await res.json(); }
+            catch (e) { r.msg('— {{ _("Fehler") }}: ' + e.message); return; }
+            if (!res.ok) { r.msg('— ' + (j.error || res.status)); return; }
+            r.bar((i + 1) / total * 100);
+            if (j.done) { r.msg('— {{ _("hochgeladen, wird ausgewertet (etwa 1 Minute)") }}'); poll(r, j.demo, 0); }
+        }
+    }
+    input.addEventListener('change', async function () {
+        var files = Array.from(input.files); input.value = '';
+        for (var f of files) await upload(f);     // nacheinander: schont Leitung und Server
+    });
+})();
+</script>

@@ -1938,6 +1938,8 @@ def create_app() -> Flask:
             webhook_set=bool(current.get("health_webhook") or current.get("discord_webhook")),
             config=current)
 
+    from .upload_page import create_blueprint as _upload_bp
+    app.register_blueprint(_upload_bp(load_config, lambda: _cfg_path()))
     from .daily_briefing import create_blueprint as _daily_bp
     app.register_blueprint(_daily_bp(load_config, lambda: _cfg_path()))
     from .server_board import create_blueprint as _server_bp
