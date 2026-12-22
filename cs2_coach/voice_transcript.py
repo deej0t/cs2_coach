@@ -7,6 +7,9 @@ Demo ``voice_transcripts/<demo>_<steamid>.json`` neben der Config.
 Gemessen 2026-12-20 (Inferno, 35 min Match, 69 s eigene Sprache, 24-Kern-Server):
 "small" 22 s, aber "be city" statt "B site"; "medium" mit Callout-Prompt 55 s und
 brauchbar ("Go B, if it's ok.", "ramp one, banana again", "I got the bomb, one ramp").
+
+Untertitel: Whisper-Segmente spannen ueber Pausen (Median 45 s, bis 8 min, weil die
+Match-Tonspur fast nur Stille ist) - darum aus Wort-Zeitstempeln kurze Stuecke bilden.
 """
 
 from __future__ import annotations
@@ -16,7 +19,9 @@ import os
 from bisect import bisect_left
 from pathlib import Path
 
-VERSION = 1
+VERSION = 2                  # 2: Untertitel aus Wort-Zeitstempeln statt ganzer Whisper-Segmente
+CHUNK_PAUSE = 0.6            # s Pause zwischen Woertern = neuer Untertitel
+CHUNK_WORDS = 7
 MODEL = "medium"
 DIR = "voice_transcripts"
 PER_SYNC = 3                 # ~1 min je Match - der Sync soll nicht ewig laufen
@@ -78,16 +83,26 @@ def transcribe(demo_path, sid: str, map_key: str, model) -> list[dict]:
         return []
     audio = pcm[::3].astype(np.float32) / 32768          # 48 -> 16 kHz (Sprache, reicht)
     segs, _info = model.transcribe(audio, vad_filter=True, beam_size=5, initial_prompt=prompt(map_key),
-                                   condition_on_previous_text=False)
-    out = []
-    for s in segs:
-        text = s.text.strip()
-        if not text:
-            continue
-        tick = start + int(s.start * voice_audio.TICKRATE)
-        out.append({"round": min(bisect_left(ends, tick), len(ends) - 1) + 1, "tick": tick,
-                    "dur": round(s.end - s.start, 1), "text": text})
-    return out
+                                   condition_on_previous_text=False, word_timestamps=True)
+    words = [(w.start, w.end, w.word) for s in segs for w in (s.words or []) if w.word.strip()]
+    return [{"round": min(bisect_left(ends, tick), len(ends) - 1) + 1, "tick": tick, "dur": dur, "text": text}
+            for tick, dur, text in chunks(words, start)]
+
+
+def chunks(words, start_tick: int = 0):
+    """[(start_s, end_s, wort)] -> [(tick, dauer_s, text)]: neues Stueck bei Pause > CHUNK_PAUSE
+    oder nach CHUNK_WORDS Woertern."""
+    from .voice_audio import TICKRATE
+    out, cur = [], []
+    for w in words:
+        if cur and (w[0] - cur[-1][1] > CHUNK_PAUSE or len(cur) >= CHUNK_WORDS):
+            out.append(cur)
+            cur = []
+        cur.append(w)
+    if cur:
+        out.append(cur)
+    return [(start_tick + int(c[0][0] * TICKRATE), round(c[-1][1] - c[0][0], 1), "".join(w[2] for w in c).strip())
+            for c in out]
 
 
 def run_pending(cfg: dict, config_path: Path, log=print, limit: int = PER_SYNC) -> int:

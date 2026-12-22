@@ -179,7 +179,10 @@ def _comms_lines(voice: dict, calls: list[dict] | None) -> list[str]:
     if calls:
         out.append("Seine Calls (automatisch abgeschrieben, Hoerfehler moeglich; bewerte kurz Info-Gehalt "
                    "wie Position/Anzahl/HP und Timing, keine Zitate von Beleidigungen):")
-        out += [f"  R{c['round']}: {c['text']}" for c in calls[:MAX_CALLS]]
+        by_round: dict[int, list[str]] = {}
+        for c in calls:
+            by_round.setdefault(c["round"], []).append(c["text"])
+        out += [f"  R{r}: {' '.join(t)}" for r, t in list(by_round.items())[:MAX_CALLS]]
     return out
 
 

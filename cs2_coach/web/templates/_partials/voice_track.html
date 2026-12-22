@@ -44,7 +44,7 @@
         var km = window.km;
         if (!km || !km.voiceUrl) return;
         if (km.voiceUrl !== url) load(km.voiceUrl);
-        var now = calls.filter(function (c) { return km.tick >= c.tick && km.tick <= c.tick + ((c.dur || 1) + 1) * 64; })[0];
+        var now = calls.filter(function (c) { return km.tick >= c.tick && km.tick <= c.tick + (Math.max(c.dur || 0, 0.8) + 0.4) * 64; })[0];
         cap.textContent = now && cb.checked ? '🗨 „' + now.text + '“' : '';
         var talking = {};
         if (cb.checked) spk.forEach(function (b) { if (km.tick >= b.tick && km.tick <= b.end) talking[b.sid] = b.name; });

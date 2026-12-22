@@ -144,3 +144,13 @@ def test_speakers_route_never_5xx():
     c = app.test_client()
     r = c.get("/api/replay3d-speakers/gibtsnicht_coach.json/1")
     assert r.status_code == 200 and r.get_json() == []
+
+
+def test_transcript_chunks_split_on_pause_and_length():
+    from cs2_coach.voice_transcript import chunks
+    words = [(0.0, 0.2, " Go"), (0.25, 0.4, " B,"), (2.0, 2.3, " one"), (2.35, 2.6, " ramp")] + \
+            [(3.5 + i * 0.1, 3.55 + i * 0.1, f" w{i}") for i in range(9)]
+    out = chunks(words, start_tick=1000)
+    assert out[0] == (1000, 0.4, "Go B,")
+    assert out[1][0] == 1000 + 128 and out[1][2] == "one ramp"
+    assert [len(t.split()) for _, _, t in out[2:]] == [7, 2]
